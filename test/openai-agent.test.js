@@ -143,6 +143,28 @@ async function roundTrip(apiMode) {
     assert.equal(events.filter((e) => e.type === "assistant").map((e) => e.text).join(""), "halo");
     await agent.close();
   });
+  for (const mode of ["chat", "responses"]) {
+    await fixture(async ({ baseUrl, replies }) => {
+      // A tool with no parameters is reported with empty arguments by many models and
+      // gateways; it must run, not fail the whole turn as an invalid function call.
+      let ran = false;
+      const agent = await OpenAIAgent.create({ apiKey: testKey, baseUrl, apiMode: mode, model: "custom",
+        customTools: { ping: { description: "no args", inputSchema: { type: "object", properties: {} },
+          execute: async (input) => { ran = JSON.stringify(input); return { content: [{ type: "text", text: "pong" }] }; } } } });
+      if (mode === "chat") {
+        replies.push(sse(delta({ tool_calls: [{ index: 0, id: "c1", type: "function", function: { name: "ping", arguments: "" } }] }, "tool_calls"), "[DONE]"),
+          sse(delta({ content: "ok" }, "stop"), "[DONE]"));
+      } else {
+        const call = { type: "function_call", id: "fc1", call_id: "c1", name: "ping", arguments: "" };
+        replies.push(sse(chunk("response.output_item.done", { output_index: 0, item: call }),
+          chunk("response.completed", { response: { status: "completed", output: [call] } }), "[DONE]"),
+          sse(chunk("response.output_text.delta", { delta: "ok" }), chunk("response.completed", { response: { status: "completed", output: [] } })));
+      }
+      assert.equal((await agent.send("call the tool").wait()).status, "finished");
+      assert.equal(ran, "{}");
+      await agent.close();
+    });
+  }
   await fixture(async ({ baseUrl, replies }) => {
     let executed = false;
     const agent = await OpenAIAgent.create({ apiKey: testKey, baseUrl, model: "custom", disallowedTools: ["denied"],
