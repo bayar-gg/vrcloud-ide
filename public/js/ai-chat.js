@@ -3290,7 +3290,7 @@
         if (h.text) addMsgActions(a.msg, h.text);
       }
     });
-    if (!enabled) addNote("AI Chat belum aktif.\n" + statusReason, true);
+    if (!enabled) addNote(T("AI Chat belum aktif.") + "\n" + T(statusReason), true);
     else if (!history.length) showEmptyIfNeeded();
     bgTermsOpen = false; renderBgTerms(); // rebuild indikator saat ganti/replay percakapan
     scrollBottom();
