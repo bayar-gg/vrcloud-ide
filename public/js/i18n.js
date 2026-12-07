@@ -227,6 +227,9 @@
     "Tidak ada model yang cocok.": "No matching models.", "Tidak ada model.": "No models found.",
     "Daftar tidak tersedia. Anda tetap bisa mengetik ID model.": "The catalog is unavailable. You can still enter a model ID.",
     "Temperatur (opsional)": "Temperature (optional)", "Token keluaran maksimum (opsional)": "Max output tokens (optional)",
+    "Jendela konteks model (token)": "Model context window (tokens)",
+    "Riwayat chat dipadatkan agar muat di jendela konteks. Kosong = 65536. Isi sesuai batas model/gateway: terlalu besar membuat gateway memotong percakapan, terlalu kecil membuat agent cepat lupa.":
+      "Chat history is compacted to fit the context window. Blank = 65536. Match the model/gateway limit: too large lets the gateway cut the conversation, too small makes the agent forget sooner.",
     "Mode berpikir": "Thinking mode", "Bawaan endpoint": "Endpoint default", "Aktif": "On", "Nonaktif": "Off",
     "Upaya penalaran": "Reasoning effort", "Tanpa penalaran": "None",
     "Sangat tinggi": "Extra high", "Parameter lanjutan": "Advanced parameters",

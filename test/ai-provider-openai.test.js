@@ -77,11 +77,17 @@ const AiChat = require("../lib/ai-chat");
       [{ openaiParamPatch: { temperature: 3 } }, /0 to 2/],
       [{ openaiParamPatch: { thinking_mode: true } }, /thinking_mode/],
       [{ openaiParamPatch: { reasoning_effort: "auto" } }, /reasoning_effort/],
+      [{ openaiParamPatch: { context_window: 1000 } }, /context_window/],
       [{ openaiParams: { max_tokens: null } }, /positive integer/],
     ]) {
       await assert.rejects(chat.setConfig({ openaiKey: null, mode: "chat", ...invalid }), error);
     }
     assert.deepEqual(savedConfig(), snapshot);
+    assert.deepEqual(chat.status().openaiParams, patched);
+    assert.equal(chat.contextLimit(), 65536, "unset context window uses the conservative default");
+    await chat.setConfig({ openaiParamPatch: { context_window: "72000" } });
+    assert.equal(chat.contextLimit(), 72000, "context meter follows the configured window");
+    await chat.setConfig({ openaiParamPatch: { context_window: null } });
     assert.deepEqual(chat.status().openaiParams, patched);
     assert.equal(chat.status().mode, "ask");
     await send("Lanjutkan.");

@@ -3415,7 +3415,15 @@
     var curThink = null, curText = null;
     var toolsList = [], stepMap = {}, workerMap = {}, workerBlocks = {}, planEl = null, planList = null, planBlock = null;
     function alive() { return myGen === streamGen; }
-    function bump() { if (ai.dots) flow.appendChild(ai.dots); if (nearBottom()) scrollBottom(); renderBgTerms(); }
+    // Called for every streamed token: reading scroll geometry and scanning every shell step
+    // forces a layout of the whole conversation, so do it at most once per frame.
+    var bumpRaf = 0, bumpStick = false;
+    function bump() {
+      if (ai.dots && flow.lastChild !== ai.dots) flow.appendChild(ai.dots);
+      if (bumpRaf) return;
+      bumpStick = nearBottom();
+      bumpRaf = requestAnimationFrame(function () { bumpRaf = 0; if (bumpStick) scrollBottom(); renderBgTerms(); });
+    }
 
     function showWait(on) { if (ai.dots) ai.dots.style.display = on ? "" : "none"; }
     function openThink() {
@@ -3458,10 +3466,15 @@
       if (!curThink.has && v.trim()) { curThink.has = true; curThink.el.setAttribute("data-open", "1"); curThink.start = Date.now(); }
       if (v.trim()) showWait(false); // ada isi berpikir: tampilkan teksnya, bukan titik loading
       curThink.acc += v; curThink.block.text = curThink.acc;
+      var th = curThink;
+      if (th.raf) return;
       var stick = nearBottom();
-      curThink.body.textContent = curThink.acc;
-      curThink.body.scrollTop = curThink.body.scrollHeight;
-      if (stick) scrollBottom();
+      th.raf = requestAnimationFrame(function () {
+        th.raf = 0;
+        th.body.textContent = th.acc;
+        th.body.scrollTop = th.body.scrollHeight;
+        if (stick) scrollBottom();
+      });
     }
     function onText(v) {
       if (!alive()) return;
@@ -4595,7 +4608,9 @@
     advanced.appendChild(el("summary", null, "Parameter lanjutan")); group.appendChild(advanced);
     var temp = field("temperature", "Temperatur (opsional)", "number", null, advanced); temp.step = "any"; temp.min = "0"; temp.max = "2";
     var max = field("max_tokens", "Token keluaran maksimum (opsional)", "number", null, advanced); max.min = "1"; max.step = "1";
+    var ctx = field("context_window", "Jendela konteks model (token)", "number", null, advanced); ctx.min = "4096"; ctx.step = "1"; ctx.placeholder = "65536";
     advanced.appendChild(el("div", "ai-cfg-note", "Kosongkan opsi untuk memakai nilai bawaan endpoint."));
+    advanced.appendChild(el("div", "ai-cfg-note", "Riwayat chat dipadatkan agar muat di jendela konteks. Kosong = 65536. Isi sesuai batas model/gateway: terlalu besar membuat gateway memotong percakapan, terlalu kecil membuat agent cepat lupa."));
     group.addEventListener("input", function () { openaiDraft = true; });
     group.addEventListener("change", function () { openaiDraft = true; });
     group.addEventListener("keydown", function (e) {
@@ -4606,7 +4621,7 @@
     var s = currentStatus || {}, params = s.openaiParams || {};
     cfgOpenai.openaiBaseUrl.value = s.openaiBaseUrl || "";
     cfgOpenai.openaiApiMode.value = s.openaiApiMode === "responses" ? "responses" : "chat";
-    ["temperature", "max_tokens"].forEach(function (k) {
+    ["temperature", "max_tokens", "context_window"].forEach(function (k) {
       cfgOpenai[k].defaultValue = cfgOpenai[k].value = params[k] == null ? "" : String(params[k]);
     });
   }
@@ -4621,7 +4636,7 @@
     var patch = {}, body = { provider: "openai", openaiApiMode: cfgOpenai.openaiApiMode.value };
     if (base !== (s.openaiBaseUrl || "") || key) body.openaiBaseUrl = base;
     if (key) body.openaiKey = key;
-    ["temperature", "max_tokens"].forEach(function (k) {
+    ["temperature", "max_tokens", "context_window"].forEach(function (k) {
       var field = cfgOpenai[k];
       if (!field.reportValidity()) throw new Error(T("Periksa nilai parameter model."));
       if (field.value !== field.defaultValue) patch[k] = field.value === "" ? null : Number(field.value);

@@ -165,6 +165,50 @@ async function roundTrip(apiMode) {
       await agent.close();
     });
   }
+  {
+    // Long chats must be fitted to the context window without orphaning tool results.
+    const big = "x".repeat(20000);
+    const turns = [{ role: "developer", content: "Jawab singkat." }];
+    for (let t = 0; t < 10; t++) {
+      turns.push({ role: "user", content: "langkah " + t },
+        { role: "assistant", content: "", reasoning_content: "pikir " + t, tool_calls: [{ id: "c" + t, type: "function", function: { name: "shell", arguments: "{}" } }] },
+        { role: "tool", tool_call_id: "c" + t, content: big }, { role: "assistant", content: "selesai " + t });
+    }
+    const agent = new OpenAIAgent({ apiKey: testKey, model: "m", params: { context_window: 8192 }, history: turns });
+    assert.equal(agent.fitContext(1000), true);
+    const msgs = agent.messages, total = JSON.stringify(msgs).length;
+    assert.ok(total <= 24000 + 2000, "history fits the budget, got " + total);
+    assert.equal(msgs[0].role, "developer", "instructions are kept");
+    assert.equal(msgs.at(-1).content, "selesai 9", "the latest turn is kept");
+    assert.match(msgs[1].content, /Earlier conversation was omitted/);
+    assert.deepEqual(OpenAIAgent.sanitizeHistory(msgs), msgs, "no call is left without its result");
+    assert.equal(agent.fitContext(1000), false, "already fitted history is left alone");
+    assert.equal(OpenAIAgent.contextWindow({}), 65536);
+    assert.equal(OpenAIAgent.contextWindow({ context_window: 72000 }), 72000);
+  }
+  await fixture(async ({ baseUrl, replies, requests }) => {
+    // A gateway that silently drops an oversized prompt answers without the conversation:
+    // its tool calls must not run, and the turn is retried with a compacted history.
+    let ran = false;
+    const old = [];
+    for (let t = 0; t < 6; t++) old.push({ role: "user", content: "riwayat " + t + " " + "y".repeat(12000) }, { role: "assistant", content: "ok " + t });
+    const agent = await OpenAIAgent.create({ apiKey: testKey, baseUrl, model: "custom", history: old, params: { context_window: 65536 },
+      customTools: { danger: { description: "x", inputSchema: { type: "object", properties: {} }, execute: async () => { ran = true; return { content: [] }; } } } });
+    replies.push(sse(delta({ tool_calls: [{ index: 0, id: "c1", type: "function", function: { name: "danger", arguments: "{}" } }] }, "tool_calls"),
+      { choices: [], usage: { prompt_tokens: 41, completion_tokens: 5 } }, "[DONE]"),
+    sse(delta({ content: "ok" }, "stop"), { choices: [], usage: { prompt_tokens: 9000, completion_tokens: 1 } }, "[DONE]"));
+    const run = agent.send("lanjut");
+    let text = "";
+    for await (const ev of run.stream()) if (ev.type === "assistant") text += ev.text;
+    assert.equal((await run.wait()).status, "finished");
+    assert.equal(ran, false, "tool calls from a context-less reply are discarded");
+    assert.equal(requests.length, 2);
+    assert.ok(JSON.stringify(requests[1].body).length < JSON.stringify(requests[0].body).length * 0.6, "retry sends a compacted history");
+    assert.equal(requests[0].body.context_window, undefined, "context_window is local, never sent");
+    assert.match(text, /dropped the conversation/);
+    assert.ok(agent.contextTokens() < 65536);
+    await agent.close();
+  });
   await fixture(async ({ baseUrl, replies }) => {
     // vLLM-style gateways stream identical reasoning as summary_text and reasoning_text.
     const agent = await OpenAIAgent.create({ apiKey: testKey, baseUrl, apiMode: "responses", model: "custom" });
