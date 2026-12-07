@@ -166,6 +166,29 @@ async function roundTrip(apiMode) {
     });
   }
   await fixture(async ({ baseUrl, replies }) => {
+    // vLLM-style gateways stream identical reasoning as summary_text and reasoning_text.
+    const agent = await OpenAIAgent.create({ apiKey: testKey, baseUrl, apiMode: "responses", model: "custom" });
+    const reasoning = { type: "reasoning", id: "rs_1", status: "completed", summary: [{ type: "summary_text", text: "We think" }], content: [{ type: "reasoning_text", text: "We think" }] };
+    const message = { type: "message", id: "msg_1", role: "assistant", status: "completed", content: [{ type: "output_text", text: "391" }] };
+    replies.push(sse(chunk("response.output_item.added", { output_index: 0, item: { type: "reasoning", id: "rs_1", summary: [], content: [] } }),
+      chunk("response.reasoning_summary_text.delta", { item_id: "rs_1", output_index: 0, summary_index: 0, delta: "We" }),
+      chunk("response.reasoning_text.delta", { item_id: "rs_1", output_index: 0, content_index: 0, delta: "We" }),
+      chunk("response.reasoning_summary_text.delta", { item_id: "rs_1", output_index: 0, summary_index: 0, delta: " think" }),
+      chunk("response.reasoning_text.delta", { item_id: "rs_1", output_index: 0, content_index: 0, delta: " think" }),
+      chunk("response.reasoning_summary_text.done", { item_id: "rs_1", output_index: 0, summary_index: 0, text: "We think" }),
+      chunk("response.reasoning_text.done", { item_id: "rs_1", output_index: 0, content_index: 0, text: "We think" }),
+      chunk("response.output_item.done", { output_index: 0, item: reasoning }),
+      chunk("response.output_text.delta", { item_id: "msg_1", output_index: 1, content_index: 0, delta: "391" }),
+      chunk("response.output_item.done", { output_index: 1, item: message }),
+      chunk("response.completed", { response: { status: "completed", output: [reasoning, message] } })));
+    const run = agent.send("17*23?");
+    let thinking = "";
+    for await (const ev of run.stream()) if (ev.type === "thinking") thinking += ev.text;
+    assert.equal((await run.wait()).status, "finished");
+    assert.equal(thinking, "We think");
+    await agent.close();
+  });
+  await fixture(async ({ baseUrl, replies }) => {
     // vLLM-style gateways reference argument deltas by call_id rather than the item id.
     let ran;
     const agent = await OpenAIAgent.create({ apiKey: testKey, baseUrl, apiMode: "responses", model: "custom",

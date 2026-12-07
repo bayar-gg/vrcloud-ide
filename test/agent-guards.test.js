@@ -357,6 +357,13 @@ function makeChat() {
       assert.strictEqual(chat.intentOf("kenapa server.js error di baris 10"), "task");
       assert.strictEqual(chat.intentOf("lihat src/app/page.tsx"), "task");
       assert.strictEqual(chat.intentOf("lanjutkan"), "task");
+      const offer = { previousAi: "Rencananya: tes proxy dulu, lalu jalankan skripnya.\n\nMau kujalankan sekarang?" };
+      for (const yes of ["iya", "iya", "ok", "Oke!", "gas", "boleh dong", "ya lanjut", "yes"]) {
+        assert.strictEqual(chat.intentOf(yes, offer), "task", JSON.stringify(yes) + " approves the agent's offer");
+      }
+      assert.strictEqual(chat.intentOf("iya", { previousAi: "Halo juga! Ada yang bisa dibantu." }), "chat", "a yes without an offer stays conversation");
+      assert.strictEqual(chat.intentOf("iya"), "chat");
+      assert.strictEqual(chat.intentOf("iya tapi menurutmu bagus nggak pendekatan itu secara umum?", offer), "chat", "a longer reply is not a bare yes");
       assert.strictEqual(chat.intentOf("apa kabar", { skills: ["review"] }), "task", "attached skill means work");
       assert.strictEqual(chat.intentOf("apa kabar", { intent: "task" }), "task", "explicit override wins");
 
