@@ -1478,7 +1478,6 @@ app.post("/api/ai/config", (req, res) => {
   const config = {};
   if (Object.prototype.hasOwnProperty.call(body, "apiKey")) config.apiKey = body.apiKey;
   if (Object.prototype.hasOwnProperty.call(body, "anthropicKey")) config.anthropicKey = body.anthropicKey;
-  if (Object.prototype.hasOwnProperty.call(body, "geminiKey")) config.geminiKey = body.geminiKey;
   for (const field of ["openaiKey", "openaiBaseUrl", "openaiApiMode", "openaiParams", "openaiParamPatch"]) {
     if (Object.prototype.hasOwnProperty.call(body, field)) config[field] = body[field];
   }
@@ -1511,6 +1510,20 @@ app.post("/api/ai/grok/login", (req, res) => {
 });
 app.post("/api/ai/grok/logout", (req, res) => {
   aiChat.logoutGrok().then(
+    (status) => res.json(status),
+    (e) => res.status(400).json({ error: e.message })
+  );
+});
+// Login akun Google untuk Gemini lewat Gemini CLI resmi: {} mulai, { code } selesaikan, { cancel } batal.
+app.post("/api/ai/gemini/login", (req, res) => {
+  const body = req.body || {};
+  aiChat.geminiLogin({ cancel: !!body.cancel, code: typeof body.code === "string" ? body.code : undefined }).then(
+    (status) => res.json(status),
+    (e) => res.status(400).json({ error: e.message })
+  );
+});
+app.post("/api/ai/gemini/logout", (req, res) => {
+  aiChat.logoutGemini().then(
     (status) => res.json(status),
     (e) => res.status(400).json({ error: e.message })
   );

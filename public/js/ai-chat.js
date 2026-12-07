@@ -3996,6 +3996,7 @@
     if (popoverOpen) renderPopover();
     updateCfgStatus();
     renderGrokAuth();
+    renderGeminiAuth();
     renderGuardSettings();
     renderCpNote();
     fillVerify();
@@ -4581,12 +4582,11 @@
 
   // ------------------------------------------------------------ Settings
   // Menu API Key tersendiri (model dipilih lewat popover di composer).
-  var cfgProvider = null, cfgAnthKey = null, cfgGemKey = null;
+  var cfgProvider = null, cfgAnthKey = null;
   var cfgOpenai = {}, openaiDraft = false;
   function closeSettings() {
     if (settings) settings.classList.remove("open");
     if (cfgOpenai.openaiKey) cfgOpenai.openaiKey.value = "";
-    if (cfgGemKey) cfgGemKey.value = "";
     openaiDraft = false;
   }
   function buildOpenaiFields(parent) {
@@ -4671,7 +4671,7 @@
     var f0 = el("div", "ai-field");
     f0.appendChild(el("label", null, "Provider AI"));
     cfgProvider = el("select"); cfgProvider.id = "ai-cfg-provider";
-    [["cursor", "Cursor (Cursor SDK)"], ["anthropic", "Anthropic Claude (API key Anthropic)"], ["grok", "Grok (akun xAI)"], ["openai", "Kompatibel OpenAI"], ["gemini", "Google Gemini (API key AI Studio)"]].forEach(function (o) {
+    [["cursor", "Cursor (Cursor SDK)"], ["anthropic", "Anthropic Claude (API key Anthropic)"], ["grok", "Grok (akun xAI)"], ["openai", "Kompatibel OpenAI"], ["gemini", "Google Gemini (akun Google)"]].forEach(function (o) {
       var op = el("option", null, o[1]); op.value = o[0]; cfgProvider.appendChild(op);
     });
     cfgProvider.addEventListener("change", function () {
@@ -4700,17 +4700,21 @@
     buildOpenaiFields(settings);
 
     var fgm = el("div", "ai-field"); fgm.id = "ai-cfg-field-gemini";
-    var gemLabel = el("label", null, "Gemini API Key"); fgm.appendChild(gemLabel);
-    cfgGemKey = el("input"); cfgGemKey.type = "password"; cfgGemKey.id = "ai-cfg-gemini-key"; gemLabel.htmlFor = cfgGemKey.id;
-    cfgGemKey.placeholder = "AIza\u2026 (kosongkan = tidak diubah)"; cfgGemKey.autocomplete = "off"; cfgGemKey.spellcheck = false;
-    cfgGemKey.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); saveConfigWeb(); } });
-    fgm.appendChild(cfgGemKey);
-    var gemNote = el("div", "ai-cfg-note", T("Hubungkan akun Google Anda: buka "));
-    var gemLink = el("a", "ai-grok-link", "aistudio.google.com/apikey"); gemLink.href = "https://aistudio.google.com/apikey";
-    gemLink.target = "_blank"; gemLink.rel = "noopener noreferrer";
-    gemNote.appendChild(gemLink);
-    gemNote.appendChild(document.createTextNode(T(", masuk dengan akun Google, klik Create API key, lalu tempel di sini. Key disimpan di server. Paket gratis AI Studio punya batas harian; untuk pemakaian berat aktifkan billing di project Google Cloud key tersebut.")));
-    fgm.appendChild(gemNote); settings.appendChild(fgm);
+    fgm.appendChild(el("label", null, "Akun Google untuk Gemini"));
+    var gemBox = el("div", "ai-grok-box"); gemBox.id = "ai-gemini-box";
+    gemBox.appendChild(el("div", "ai-cfg-status", "")).id = "ai-gemini-status";
+    var gemLink = el("a", "ai-grok-link"); gemLink.id = "ai-gemini-link"; gemLink.target = "_blank"; gemLink.rel = "noopener noreferrer"; gemLink.hidden = true;
+    gemBox.appendChild(gemLink);
+    var gemCodeRow = el("div", "ai-secret-add"); gemCodeRow.id = "ai-gemini-code-row"; gemCodeRow.hidden = true;
+    var gemCode = el("input"); gemCode.type = "text"; gemCode.id = "ai-gemini-code"; gemCode.autocomplete = "off"; gemCode.spellcheck = false;
+    gemCode.placeholder = "Tempel kode otorisasi dari Google";
+    gemCode.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); geminiSubmitCode(); } });
+    var gemSend = el("button", "save", "Kirim kode"); gemSend.type = "button"; gemSend.addEventListener("click", geminiSubmitCode);
+    gemCodeRow.appendChild(gemCode); gemCodeRow.appendChild(gemSend); gemBox.appendChild(gemCodeRow);
+    var gemAct = el("div", "ai-cfg-actions"); gemAct.id = "ai-gemini-actions"; gemBox.appendChild(gemAct);
+    gemBox.appendChild(el("div", "ai-cfg-note",
+      "Masuk dengan akun Google Anda sendiri (gratis, atau kuota Google AI Pro/Ultra). VRCloud menjalankan Gemini CLI resmi dari Google di server: buka tautannya, pilih akun Google, salin kode yang muncul, lalu tempel di sini. Login disimpan oleh Gemini CLI di server (data/gemini-cli), bukan di browser. Tidak perlu API key."));
+    fgm.appendChild(gemBox); settings.appendChild(fgm);
 
     var fg = el("div", "ai-field"); fg.id = "ai-cfg-field-grok";
     fg.appendChild(el("label", null, "Akun Grok / xAI"));
@@ -4846,7 +4850,6 @@
     closeHistory(); closeModelPop(); closePlusMenu(); closeSkillsMenu(); closeSkillEditor();
     cfgKey.value = "";
     if (cfgAnthKey) cfgAnthKey.value = "";
-    if (cfgGemKey) cfgGemKey.value = "";
     cfgOpenai.openaiKey.value = ""; openaiDraft = false;
     if (cfgProvider && currentStatus && currentStatus.provider) cfgProvider.value = currentStatus.provider;
     syncProviderFields();
@@ -4862,7 +4865,7 @@
       var p = cfgProvider && cfgProvider.value;
       if (p === "grok") return;
       if (p === "openai") { cfgOpenai.openaiBaseUrl.focus(); return; }
-      if (p === "gemini") { cfgGemKey.focus(); return; }
+      if (p === "gemini") return;
       if (cfgKey) cfgKey.focus();
     }, 30);
   }
@@ -5136,8 +5139,9 @@
     if (fa) { fa.style.display = legacyKeys ? "" : "none"; fa.style.opacity = p === "anthropic" ? "1" : ".55"; }
     if (fo) fo.style.display = p === "openai" ? "" : "none";
     if (fg) fg.style.display = p === "grok" ? "" : "none";
-    if (ka) ka.style.display = p === "grok" ? "none" : "";
+    if (ka) ka.style.display = p === "grok" || p === "gemini" ? "none" : "";
     renderGrokAuth();
+    renderGeminiAuth();
   }
   function providerLabel(p) {
     if (p === "openai") return T("Kompatibel OpenAI");
@@ -5204,6 +5208,78 @@
     }
     if (!pending) stopGrokPoll();
   }
+  var geminiPollTimer = 0;
+  function renderGeminiAuth() {
+    var box = document.getElementById("ai-gemini-box"); if (!box) return;
+    var g = (currentStatus && currentStatus.gemini) || {};
+    var st = document.getElementById("ai-gemini-status");
+    var link = document.getElementById("ai-gemini-link");
+    var codeRow = document.getElementById("ai-gemini-code-row");
+    var act = document.getElementById("ai-gemini-actions");
+    var pending = g.pending;
+    if (st && !st.dataset.busy) {
+      if (!g.installed) st.textContent = "Gemini CLI belum terpasang di server. Jalankan: npm install -g @google/gemini-cli";
+      else if (pending && pending.url) st.textContent = pending.error || "Langkah 1: buka tautan di bawah dan masuk dengan akun Google. Langkah 2: salin kode otorisasi yang muncul, tempel, lalu klik Kirim kode.";
+      else if (pending) st.textContent = "Menyiapkan login Google\u2026";
+      else if (g.connected) st.textContent = "Terhubung" + (g.emailMasked ? " sebagai " + g.emailMasked : "") + " \u00b7 Gemini CLI " + (g.version || "") + ".";
+      else st.textContent = "Belum terhubung. Klik Masuk dengan Google.";
+    }
+    var href = pending && pending.url;
+    if (link) { link.hidden = !href; if (href) { link.href = href; link.textContent = "Buka halaman login Google \u2197"; } }
+    if (codeRow) codeRow.hidden = !href;
+    if (act) {
+      act.innerHTML = "";
+      if (pending) {
+        var cancel = el("button", "ghost", "Batalkan masuk"); cancel.type = "button";
+        cancel.addEventListener("click", function () { geminiLogin({ cancel: true }); });
+        act.appendChild(cancel);
+      } else if (g.connected) {
+        var out = el("button", "ghost", "Keluar dari Google"); out.type = "button";
+        out.addEventListener("click", function () {
+          if (!confirm("Putuskan akun Google untuk Gemini dari server ini?")) return;
+          apiJson("/api/ai/gemini/logout", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: "{}" })
+            .then(function (s2) { applyStatus(s2); resetModelCatalog(); })
+            .catch(function (e) { if (st) st.textContent = "Gagal keluar: " + e.message; });
+        });
+        act.appendChild(out);
+      } else if (g.installed) {
+        var inn = el("button", "save", "Masuk dengan Google"); inn.type = "button";
+        inn.addEventListener("click", function () { geminiLogin({}); });
+        act.appendChild(inn);
+      }
+    }
+    if (pending && !geminiPollTimer) {
+      geminiPollTimer = setInterval(function () {
+        apiJson("/api/ai/status", { credentials: "same-origin" }).then(function (s2) {
+          applyStatus(s2);
+          if (!(s2 && s2.gemini && s2.gemini.pending)) { clearInterval(geminiPollTimer); geminiPollTimer = 0; }
+        }).catch(function () {});
+      }, 3000);
+    }
+    if (!pending && geminiPollTimer) { clearInterval(geminiPollTimer); geminiPollTimer = 0; }
+  }
+  function geminiLogin(body) {
+    var st = document.getElementById("ai-gemini-status");
+    if (st && !body.cancel) { st.dataset.busy = "1"; st.textContent = body.code ? "Memverifikasi kode\u2026" : "Menjalankan Gemini CLI\u2026"; }
+    return apiJson("/api/ai/gemini/login", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) })
+      .then(function (s) {
+        if (st) delete st.dataset.busy;
+        applyStatus(s);
+        if (body.code && s.gemini && s.gemini.connected) {
+          if (s.provider !== "gemini") postConfig({ provider: "gemini" });
+          else { resetModelCatalog(); fetchModels().catch(function () {}); }
+        }
+      })
+      .catch(function (e) {
+        if (st) { delete st.dataset.busy; renderGeminiAuth(); st.textContent = "Gagal: " + e.message; }
+      });
+  }
+  function geminiSubmitCode() {
+    var input = document.getElementById("ai-gemini-code");
+    var code = input ? input.value.trim() : "";
+    if (!code) { if (input) input.focus(); return; }
+    geminiLogin({ code: code }).then(function () { if (input) input.value = ""; });
+  }
   function grokLogin(body) {
     var st = document.getElementById("ai-grok-status");
     apiJson("/api/ai/grok/login", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) })
@@ -5222,6 +5298,13 @@
       return;
     }
     var prov = providerLabel(s.provider || "cursor");
+    if (s.provider === "gemini") {
+      line.textContent = s.enabled
+        ? "Status: aktif \u00b7 Google Gemini \u00b7 akun " + (s.keyMasked || "terhubung") + " \u00b7 model " + s.model
+        : "Status: nonaktif \u00b7 Google Gemini \u00b7 " + (s.reason || "");
+      renderGeminiAuth();
+      return;
+    }
     if (s.provider === "grok") {
       line.textContent = s.enabled
         ? "Status: aktif \u00b7 Grok \u00b7 akun " + (s.keyMasked || "terhubung") + " \u00b7 model " + s.model
@@ -5241,7 +5324,7 @@
     controls.forEach(function (c) { c.disabled = true; });
     var line = document.getElementById("ai-cfg-status");
     return postJsonConfig(body).then(function (s) {
-      cfgKey.value = ""; cfgAnthKey.value = ""; cfgGemKey.value = ""; cfgOpenai.openaiKey.value = ""; openaiDraft = false;
+      cfgKey.value = ""; cfgAnthKey.value = ""; cfgOpenai.openaiKey.value = ""; openaiDraft = false;
       resetModelCatalog();
       applyStatus(s);
       if (line) line.textContent = T("Tersimpan.") + " " + line.textContent;
@@ -5264,11 +5347,6 @@
     }
     var body = {};
     var p = cfgProvider ? cfgProvider.value : "";
-    if (p === "gemini") {
-      var gk = (cfgGemKey.value || "").trim();
-      if (gk) body.geminiKey = gk;
-      k = ""; ak = "";
-    }
     if (k) body.apiKey = k;
     if (ak) body.anthropicKey = ak;
     if (p && (!currentStatus || currentStatus.provider !== p)) body.provider = p;
@@ -5285,7 +5363,7 @@
   }
   function clearKey() {
     var p = (cfgProvider && cfgProvider.value) || (currentStatus && currentStatus.provider) || "cursor";
-    postConfig(p === "openai" ? { openaiKey: "" } : p === "anthropic" ? { anthropicKey: "" } : p === "gemini" ? { geminiKey: "" } : { apiKey: "" });
+    postConfig(p === "openai" ? { openaiKey: "" } : p === "anthropic" ? { anthropicKey: "" } : { apiKey: "" });
   }
 
   function resetModelCatalog() {

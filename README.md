@@ -351,9 +351,9 @@ works, verifying with tests, builds or screenshots before it reports back.
 | **Anthropic** | `ANTHROPIC_API_KEY` | Talks to Claude directly (Sonnet / Opus 4.x) with a tool set implemented in this repository. Extended thinking, effort level, 1M context and prompt caching are toggled from the model menu. |
 | **Grok** | Account login | Sign in with your own Grok / xAI account from the AI settings panel (official device-code OAuth at `auth.x.ai`, same idea as `grok login --device-auth`). No API key. SuperGrok or X Premium+. Workspace tools match the Anthropic provider. |
 | **OpenAI-compatible** | `OPENAI_API_KEY` | Use OpenAI or your own compatible gateway with streaming Chat Completions or Responses and workspace function calls. Model IDs come from your endpoint. |
-| **Google Gemini** | `GEMINI_API_KEY` | Connect your Google account with an API key from [Google AI Studio](https://aistudio.google.com/apikey). Uses the native Gemini API (streaming, function calling with thought signatures, thinking level/budget and 200K or 1M context from the model menu). Workspace tools match the Anthropic provider. |
+| **Google Gemini** | Account login | Sign in with your own Google account (free tier, or your Google AI Pro / Ultra quota). VRCloud runs Google's official [Gemini CLI](https://github.com/google-gemini/gemini-cli) as the agent engine over the Agent Client Protocol; the CLI does the login and every call to Google. VRCloud tools (browser, computer use, project tools) are offered to it as a local MCP server, and edits, commands and plans show up as normal tool cards. No API key. |
 
-Cursor, Anthropic, Gemini and OpenAI-compatible keys can be set in `.env` or entered in the agent settings panel
+Cursor, Anthropic and OpenAI-compatible keys can be set in `.env` or entered in the agent settings panel
 (stored in `data/ai-config.json`). Grok uses **account login** instead: open settings,
 choose Grok, click **Sign in with Grok**, finish the xAI prompt in any browser, and the
 server stores the session under `data/grok-session.json` (not in the browser). If more than
@@ -363,13 +363,17 @@ list with per-provider logos.
 
 #### Connect a Gemini account
 
-Open [aistudio.google.com/apikey](https://aistudio.google.com/apikey), sign in with your
-Google account and click **Create API key**. In **AI settings**, choose **Google Gemini**,
-paste the key and save; the model list is loaded from your account. A Gemini app
-subscription (Gemini Advanced / Google One AI) is not an API credential, so an AI Studio
-key is required. The free tier has rate and daily limits; enable billing on the key's
-Google Cloud project for heavier use. On the server you can set `GEMINI_API_KEY` (or
-`GOOGLE_API_KEY`) and `AI_PROVIDER=gemini` instead.
+The server needs Gemini CLI: `npm install -g @google/gemini-cli` (set `GEMINI_CLI_JS` to
+its `bundle/gemini.js` if it is installed somewhere VRCloud does not find it). In **AI settings**, choose **Google Gemini (Google account)** and click
+**Sign in with Google**. Open the link shown, choose your Google account, copy the
+authorization code Google displays and paste it into the panel. The CLI stores the login
+under `data/gemini-cli/.gemini/` on the server; VRCloud never reads the token itself.
+**Sign out of Google** deletes it.
+
+Gemini CLI asks VRCloud before each edit or command, so read-only/Ask mode and the shell
+guard (approval for dangerous commands) apply as with the other providers. Each chat maps
+to a CLI session that is resumed after a restart. Usage counts against the Google
+account's Gemini CLI quota; a quota message is shown when it runs out.
 
 #### Connect an OpenAI-compatible endpoint
 
@@ -628,7 +632,7 @@ All configuration lives in `.env` next to `server.js`. Keep it `chmod 600`.
 | `CURSOR_API_KEY` | | AI agent via the Cursor SDK. |
 | `ANTHROPIC_API_KEY` | | AI agent via Anthropic Claude. |
 | `OPENAI_API_KEY` | | Bearer key for the OpenAI-compatible provider. |
-| `GEMINI_API_KEY` | | AI agent via Google Gemini (AI Studio key). `GOOGLE_API_KEY` is accepted as an alias. |
+| `GEMINI_CLI_JS` | auto | Path to Gemini CLI's `bundle/gemini.js` when it is not found automatically (Google-account login for the Gemini provider). |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | API base for that key. For a custom gateway set the URL and key together. |
 | `AI_PROVIDER` | auto | `cursor`, `anthropic`, `grok`, or `openai`. Grok signs in from the AI panel (no API key). |
 | `AI_MODEL` | `auto` | Default model id for the selected provider. |
@@ -815,7 +819,7 @@ lib/verification-engine.js verification selection, execution, reconciliation and
 lib/anthropic-agent.js    Anthropic provider: Messages API + workspace tools
 lib/grok-auth.js          Grok / xAI account login (device-code OAuth at auth.x.ai)
 lib/grok-agent.js         Grok provider: Chat Completions + the same workspace tools
-lib/gemini-agent.js       Google Gemini provider (native streamGenerateContent, thought signatures)
+lib/gemini-cli.js         Google Gemini via the official Gemini CLI (login, ACP client, MCP bridge)
 lib/openai-agent.js       OpenAI-compatible provider: configurable Chat Completions / Responses
 lib/project-context.js    project snapshot injected into the agent prompt
 lib/browser-automation.js headless browser (CDP) tools, live view, take-over, Playwright export

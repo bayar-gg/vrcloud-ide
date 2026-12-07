@@ -247,11 +247,16 @@
     "Key API disimpan di server. Grok memakai login akun. Pilih model lewat tombol model di bawah composer.":
       "API keys are stored on the server. Grok uses account sign-in. Choose a model using the model button below the composer.",
     "Kompatibel OpenAI: caching prompt dikelola oleh endpoint.": "OpenAI-compatible: prompt caching is managed by the endpoint.",
-    "Google Gemini (API key AI Studio)": "Google Gemini (AI Studio API key)", "Gemini API Key": "Gemini API key",
-    "AIza… (kosongkan = tidak diubah)": "AIza… (leave empty = unchanged)",
-    "Hubungkan akun Google Anda: buka ": "Connect your Google account: open ",
-    ", masuk dengan akun Google, klik Create API key, lalu tempel di sini. Key disimpan di server. Paket gratis AI Studio punya batas harian; untuk pemakaian berat aktifkan billing di project Google Cloud key tersebut.":
-      ", sign in with your Google account, click Create API key, and paste it here. The key is stored on the server. The AI Studio free tier has daily limits; for heavy use, enable billing on the key's Google Cloud project.",
+    "Google Gemini (akun Google)": "Google Gemini (Google account)", "Akun Google untuk Gemini": "Google account for Gemini",
+    "Tempel kode otorisasi dari Google": "Paste the authorization code from Google", "Kirim kode": "Submit code",
+    "Masuk dengan Google": "Sign in with Google", "Keluar dari Google": "Sign out of Google",
+    "Belum terhubung. Klik Masuk dengan Google.": "Not connected. Click Sign in with Google.", "Buka halaman login Google \u2197": "Open the Google sign-in page \u2197",
+    "Gemini CLI belum terpasang di server. Jalankan: npm install -g @google/gemini-cli": "Gemini CLI is not installed on the server. Run: npm install -g @google/gemini-cli",
+    "Langkah 1: buka tautan di bawah dan masuk dengan akun Google. Langkah 2: salin kode otorisasi yang muncul, tempel, lalu klik Kirim kode.":
+      "Step 1: open the link below and sign in with your Google account. Step 2: copy the authorization code shown, paste it, then click Submit code.",
+    "Menyiapkan login Google\u2026": "Preparing Google sign-in\u2026", "Putuskan akun Google untuk Gemini dari server ini?": "Disconnect the Google account for Gemini from this server?",
+    "Masuk dengan akun Google Anda sendiri (gratis, atau kuota Google AI Pro/Ultra). VRCloud menjalankan Gemini CLI resmi dari Google di server: buka tautannya, pilih akun Google, salin kode yang muncul, lalu tempel di sini. Login disimpan oleh Gemini CLI di server (data/gemini-cli), bukan di browser. Tidak perlu API key.":
+      "Sign in with your own Google account (free, or your Google AI Pro/Ultra quota). VRCloud runs Google's official Gemini CLI on the server: open the link, choose your Google account, copy the code shown, and paste it here. The sign-in is stored by Gemini CLI on the server (data/gemini-cli), not in the browser. No API key needed.",
     "Gemini: caching implisit dikelola otomatis oleh Google untuk prefix prompt yang berulang.":
       "Gemini: implicit caching of repeated prompt prefixes is managed automatically by Google.",
     "Status: modul @cursor/sdk belum terpasang di server (pilih provider lain atau jalankan npm install).":
