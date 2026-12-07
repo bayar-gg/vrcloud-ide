@@ -55,10 +55,45 @@ const AiChat = require("../lib/ai-chat");
     assert.equal(calls.at(-1).body.reasoning_effort, "high");
     assert.equal(calls.at(-1).body.thinking_mode, "on");
     assert.ok(!calls.at(-1).body.tools.some((t) => t.function.name === "shell"), "Ask restrictions preserved");
+
+    // Both clients start from the original status and submit only the fields they edited.
+    await Promise.all([
+      chat.setConfig({ openaiParamPatch: { thinking_mode: "off", reasoning_effort: null } }),
+      chat.setConfig({ openaiParamPatch: { max_tokens: "512", temperature: null } }),
+    ]);
+    const patched = { thinking_mode: "off", max_tokens: 512 };
+    assert.deepEqual(chat.status().openaiParams, patched);
+    const savedConfig = () => JSON.parse(fs.readFileSync(options.configFile, "utf8"));
+    const snapshot = savedConfig();
+    assert.deepEqual(snapshot.openaiParams, patched);
+    assert.ok(!Object.hasOwn(snapshot, "openaiParamPatch"));
+
+    for (const [invalid, error] of [
+      [{ openaiParamPatch: {}, openaiParams: {} }, /Cannot combine/],
+      [{ openaiParamPatch: null }, /must be an object/],
+      [{ openaiParamPatch: [] }, /must be an object/],
+      [{ openaiParamPatch: { max_tokens: null, unexpected: null } }, /Unsupported/],
+      [{ openaiParamPatch: { max_tokens: 0 } }, /positive integer/],
+      [{ openaiParamPatch: { temperature: 3 } }, /0 to 2/],
+      [{ openaiParamPatch: { thinking_mode: true } }, /thinking_mode/],
+      [{ openaiParamPatch: { reasoning_effort: "auto" } }, /reasoning_effort/],
+      [{ openaiParams: { max_tokens: null } }, /positive integer/],
+    ]) {
+      await assert.rejects(chat.setConfig({ openaiKey: null, mode: "chat", ...invalid }), error);
+    }
+    assert.deepEqual(savedConfig(), snapshot);
+    assert.deepEqual(chat.status().openaiParams, patched);
+    assert.equal(chat.status().mode, "ask");
+    await send("Lanjutkan.");
+    assert.equal(calls.at(-1).body.thinking_mode, "off");
+    assert.equal(calls.at(-1).body.max_tokens, 512);
+    assert.ok(!Object.hasOwn(calls.at(-1).body, "reasoning_effort"));
+    assert.ok(!Object.hasOwn(calls.at(-1).body, "temperature"));
     await chat.close();
     chat = new AiChat(options);
     assert.equal(chat.status().provider, "openai");
     assert.equal(chat.status().enabled, true);
+    assert.deepEqual(chat.status().openaiParams, patched);
     await send("Lanjutkan.");
     assert.ok(calls.at(-1).body.messages.some((m) => m.role === "assistant" && m.content === "Halo!"));
     assert.ok(calls.every((c) => c.authorization === "Bearer " + key));

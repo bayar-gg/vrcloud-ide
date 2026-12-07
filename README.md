@@ -364,16 +364,19 @@ list with per-provider logos.
 
 In **AI settings**, choose **OpenAI-compatible**, enter the **base URL** (for example
 `https://gateway.example/v1`, not the complete `/chat/completions` URL) and the key
-issued by that service. Choose **Chat Completions** or **Responses**, save, and select
-a model. A bare host uses `/v1`; an explicit base path is used as entered.
+issued by that service. Choose **Chat Completions** or **Responses** and save.
+Click the **model button below the chat input** to change the model, thinking mode,
+or reasoning effort. In **Model**, select a listed model or type its exact ID and
+press Enter, even if discovery is unavailable. A bare host uses `/v1`; an explicit base path is used as entered.
 Alternatively, set `AI_PROVIDER=openai`, `OPENAI_BASE_URL`, `OPENAI_API_KEY`
 and optionally `AI_MODEL` on the server. Use a URL reachable from the VRCloud **server**;
 if your gateway runs on the same machine, that can be a loopback URL.
 
 VRCloud lists models with `GET /v1/models`. In Chat Completions mode it sends
 `POST /v1/chat/completions` with `messages` and `stream: true`. For the example
-configuration, set **Temperature** to `0.6`, **Max tokens** to `1024`, **Thinking mode**
-to `on`, and **Reasoning effort** to `high`. Leave a field unset to use the provider's
+configuration, open **Advanced parameters** in AI settings and set **Temperature** to `0.6`
+and **Max output tokens** to `1024`. In the composer's model menu, select **Thinking mode → On**
+and **Reasoning effort → High**. Select **Endpoint default** or leave a numeric field blank to use the provider's
 default; `thinking_mode` is a gateway extension, not a standard OpenAI parameter.
 In Responses mode, `POST /v1/responses` uses `input`, `max_output_tokens`, and
 `reasoning.effort`. Both modes expect a server-sent event stream; choose a model

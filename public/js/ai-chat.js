@@ -700,6 +700,7 @@
     ".ai-field input,.ai-field textarea,.ai-field select{background:var(--editor-bg,#202020);color:var(--text,#dfe9f2);border:1px solid var(--editor-line,rgba(255,255,255,.09));" +
     "border-radius:6px;padding:7px;font:inherit;font-size:13px;outline:none}" +
     ".ai-field select{cursor:pointer}" +
+    ".ai-cfg-advanced summary{cursor:pointer;font-size:12px;padding:6px 0}.ai-cfg-advanced .ai-field{margin:6px 0}" +
     ".ai-field input:focus,.ai-field textarea:focus,.ai-field select:focus{border-color:var(--accent,#2f6feb)}" +
     ".ai-field textarea{font-family:Consolas,'Cascadia Mono',Menlo,monospace;font-size:11px;min-height:110px;resize:vertical}" +
     ".ai-cfg-status{font-size:12px;opacity:.85;line-height:1.5}" +
@@ -750,7 +751,8 @@
     "border:1px solid var(--line,#2b4256);border-radius:10px;box-shadow:0 14px 34px rgba(0,0,0,.5);z-index:9;display:none;overflow:hidden}" +
     "#ai-modelpop.open{display:block}" +
     ".ai-pop-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;font-size:12.5px;cursor:pointer}" +
-    ".ai-pop-row:hover{background:var(--bg3,#22384a)}" +
+    ".ai-pop-row,.ai-sub-item.pick{width:100%;box-sizing:border-box;border:0;background:transparent;font-family:inherit;color:inherit;text-align:start}" +
+    ".ai-pop-row:hover,.ai-pop-row:focus-visible{background:var(--bg3,#22384a)}" +
     ".ai-pop-row .k{opacity:.92}" +
     ".ai-pop-row .v{opacity:.7;display:flex;align-items:center;gap:6px;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}" +
     ".ai-pop-row .v .chev{opacity:.55;font-size:11px}" +
@@ -771,6 +773,10 @@
     ".ai-sub-item{display:flex;align-items:center;gap:8px;padding:8px 12px;font-size:12.5px;cursor:pointer}" +
     ".ai-sub-item .lbl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}" +
     ".ai-sub-item:hover{background:var(--bg3,#22384a)}" +
+    ".ai-model-search{position:sticky;top:0;background:var(--bg2,#16232e);padding:7px 10px;display:flex}" +
+    ".ai-model-search input{width:100%;min-width:0;padding:6px 8px;font:inherit;color:inherit;background:var(--editor-bg,#202020);border:1px solid var(--line,#2b4256);border-radius:5px}" +
+    ".ai-model-actions{display:flex;justify-content:space-between;align-items:center;padding:5px 8px;border-top:1px solid var(--line,#2b4256)}" +
+    ".ai-model-actions button{background:transparent;color:var(--accent2,#4da3ff);font:inherit;border:0;padding:5px;cursor:pointer}.ai-model-actions button:disabled{opacity:.5;cursor:default}" +
     ".ai-sub-item .ck{color:var(--accent2,#4da3ff);opacity:0;flex:none}" +
     ".ai-mlogo{flex:none;vertical-align:middle}" +
     "#ai-model-chip .ai-mlogo{margin-right:5px}" +
@@ -1194,7 +1200,12 @@
     plus.addEventListener("click", function (e) { e.stopPropagation(); togglePlusMenu(); });
     bar.appendChild(plus);
     modelChip = el("span"); modelChip.id = "ai-model-chip"; modelChip.title = "Pengaturan model"; modelChip.textContent = "model";
+    modelChip.setAttribute("role", "button"); modelChip.tabIndex = 0;
+    modelChip.setAttribute("aria-expanded", "false"); modelChip.setAttribute("aria-controls", "ai-modelpop");
     modelChip.addEventListener("click", function (e) { e.stopPropagation(); toggleModelPop(); });
+    modelChip.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleModelPop(); if (popoverOpen) popover.querySelector("button").focus(); }
+    });
     bar.appendChild(modelChip);
     // Dua tombol terpisah di samping Skills: Mode (Agent/Plan/Ask) dan Browser tools (Auto/On/Off).
     modeChip = el("span", "ai-optchip"); modeChip.id = "ai-mode-chip"; modeChip.title = "Mode: Agent (rencanakan & kerjakan), Plan (hanya rencana), Ask (tanya kode, baca-saja), Chat (ngobrol & diskusi)";
@@ -4009,12 +4020,23 @@
   function desktopToolsVal() { var v = currentStatus && currentStatus.desktopTools; return BROWSER_TOOLS_LABEL[v] ? v : "auto"; }
   // Chip di composer: nama model + konfigurasi model (thinking, effort, context...).
   // Mode dan Browser tools punya tombol sendiri di samping Skills (bukan bagian chip ini).
+  var openaiModelParams = [
+    { id: "thinking_mode", displayName: "Mode berpikir", values: [
+      { value: "", displayName: "Bawaan endpoint" }, { value: "on", displayName: "Aktif" }, { value: "off", displayName: "Nonaktif" },
+    ] },
+    { id: "reasoning_effort", displayName: "Upaya penalaran", values: [
+      { value: "", displayName: "Bawaan endpoint" }, { value: "none", displayName: "Tanpa penalaran" },
+      { value: "minimal", displayName: "Minimal" }, { value: "low", displayName: "Rendah" },
+      { value: "medium", displayName: "Sedang" }, { value: "high", displayName: "Tinggi" }, { value: "xhigh", displayName: "Sangat tinggi" },
+    ] },
+  ];
   function chipParts() {
     var parts = [{ label: chipLabel(), main: true }];
     if (!currentStatus || !currentStatus.model) return parts;
     if (currentStatus.provider === "openai") {
       var overrides = currentStatus.openaiParams || {};
-      Object.keys(overrides).forEach(function (k) { parts.push({ label: k + ": " + overrides[k] }); });
+      if (overrides.thinking_mode === "on") parts.push({ label: T("Mode berpikir") });
+      if (overrides.reasoning_effort) parts.push({ label: T(valueLabel(openaiModelParams[1], overrides.reasoning_effort)) });
       return parts;
     }
     var it = findModel(currentStatus.model);
@@ -4273,7 +4295,7 @@
   }
   function buildModelPop() { popover = el("div"); popover.id = "ai-modelpop"; panel.appendChild(popover); }
   function toggleModelPop() { if (popoverOpen) closeModelPop(); else openModelPop(); }
-  function closeModelPop() { popover.classList.remove("open"); popoverOpen = false; closeSubmenu(); }
+  function closeModelPop() { popover.classList.remove("open"); modelChip.setAttribute("aria-expanded", "false"); popoverOpen = false; closeSubmenu(); }
 
   function closeSubmenu() {
     if (submenu) { if (typeof submenu._cleanup === "function") { try { submenu._cleanup(); } catch (e) {} } submenu.remove(); submenu = null; }
@@ -4297,7 +4319,7 @@
     if (isTouchUi()) { sm._cleanup = function () {}; return; }
     var timer = null;
     var disarm = function () { if (timer) { clearTimeout(timer); timer = null; } };
-    var arm = function () { disarm(); timer = setTimeout(function () { if (submenu === sm) closeSubmenu(); }, 450); };
+    var arm = function () { disarm(); timer = setTimeout(function () { if (submenu === sm && !sm.contains(document.activeElement)) closeSubmenu(); }, 450); };
     sm.addEventListener("mouseenter", disarm); sm.addEventListener("mouseleave", arm);
     if (anchorEl) { anchorEl.addEventListener("mouseenter", disarm); anchorEl.addEventListener("mouseleave", arm); }
     sm._cleanup = function () {
@@ -4309,22 +4331,28 @@
   }
   // placement "above": menu muncul di atas anchor (untuk tombol di bar composer); default: di kiri/kanan anchor.
   // footer (opsional): elemen aksi di bawah daftar, mis. tombol "Muat model".
+  function submenuChoice(it, current, onPick) {
+    var row = el("button", "ai-sub-item pick" + (it.value === current ? " sel" : ""));
+    row.type = "button"; row.setAttribute("aria-pressed", String(it.value === current));
+    if (it.icon) row.appendChild(it.icon);
+    row.appendChild(el("span", "lbl", it.label));
+    row.appendChild(el("span", "ck", "\u2713"));
+    row.addEventListener("click", function (e) { e.stopPropagation(); onPick(it.value); closeSubmenu(); });
+    return row;
+  }
   function openSubmenu(anchorEl, title, items, current, onPick, placement, footer) {
     closeSubmenu();
     submenu = el("div"); submenu.id = "ai-submenu";
     submenu.appendChild(el("div", "ai-sub-head", title));
-    items.forEach(function (it) {
-      var row = el("div", "ai-sub-item" + (it.value === current ? " sel" : ""));
-      if (it.icon) row.appendChild(it.icon);
-      row.appendChild(el("span", "lbl", it.label));
-      row.appendChild(el("span", "ck", "\u2713"));
-      row.addEventListener("click", function (e) { e.stopPropagation(); onPick(it.value); closeSubmenu(); });
-      submenu.appendChild(row);
-    });
+    items.forEach(function (it) { submenu.appendChild(submenuChoice(it, current, onPick)); });
     if (footer) submenu.appendChild(footer);
     document.body.appendChild(submenu);
     submenu.classList.add("open");
     armHoverClose(submenu, anchorEl);
+    positionSubmenu(anchorEl, placement);
+    return submenu;
+  }
+  function positionSubmenu(anchorEl, placement) {
     var r = anchorEl.getBoundingClientRect();
     var vw = window.innerWidth, vh = window.innerHeight;
     var w = submenu.offsetWidth || 220, h = submenu.offsetHeight || 200;
@@ -4348,8 +4376,54 @@
     submenu.style.left = left + "px";
     submenu.style.top = top + "px";
   }
+  // Keep the search field mounted while discovery is pending, fails, or refreshes.
+  // A gateway can serve a valid model ID even if /models does not advertise it.
+  function openOpenaiModelPicker(anchorEl) {
+    var box = el("div"), form = el("form", "ai-model-search"), search = el("input");
+    search.type = "search"; search.autocomplete = "off"; search.spellcheck = false;
+    search.placeholder = T("Cari atau ketik ID model"); search.setAttribute("aria-label", search.placeholder);
+    form.appendChild(search); box.appendChild(form);
+    var list = el("div"); box.appendChild(list);
+    var actions = el("div", "ai-model-actions"), reload = el("button", null, "Muat ulang"), use = el("button", null, "Gunakan ID ini");
+    reload.type = use.type = "button"; actions.appendChild(reload); actions.appendChild(use); box.appendChild(actions);
+    var menu = openSubmenu(anchorEl, "Model", [], null, null, null, box), notice = "";
+    function choose(id) { if (id) postConfigLight({ model: id }); }
+    function accept() {
+      var id = search.value.trim();
+      if (id && submenu === menu) { choose(id); closeSubmenu(); }
+    }
+    function draw() {
+      if (submenu !== menu) return;
+      var active = currentStatus.model, q = search.value.trim().toLowerCase();
+      var models = modelCatalog.slice();
+      if (active && !findModel(active)) models.unshift({ id: active });
+      if (!models.some(function (m) { return m.id === "auto"; })) models.unshift({ id: "auto" });
+      list.replaceChildren();
+      if (notice) list.appendChild(el("div", "ai-pop-note", notice));
+      var count = 0;
+      models.forEach(function (m) {
+        var label = m.displayName || m.id;
+        if (!(label + " " + m.id).toLowerCase().includes(q)) return;
+        var row = submenuChoice({ value: m.id, label: label, icon: modelLogo(label + " " + m.id) }, active, choose);
+        row.title = m.id; list.appendChild(row); count++;
+      });
+      if (!count && !notice) list.appendChild(el("div", "ai-pop-note", "Tidak ada model yang cocok."));
+      use.disabled = !q;
+      positionSubmenu(anchorEl.isConnected ? anchorEl : document.getElementById("ai-model-row"));
+    }
+    function discover(refresh) {
+      notice = "Memuat model…"; reload.disabled = true; draw();
+      fetchModels(refresh).then(function () { notice = ""; }, function () { notice = "Daftar tidak tersedia. Anda tetap bisa mengetik ID model."; })
+        .finally(function () { reload.disabled = false; draw(); });
+    }
+    search.addEventListener("input", draw);
+    form.addEventListener("submit", function (e) { e.preventDefault(); accept(); });
+    use.addEventListener("click", accept); reload.addEventListener("click", function () { discover(true); });
+    if (modelCatalog.length) draw(); else discover(false);
+    if (!isTouchUi()) search.focus();
+  }
   function openModelSubmenu(anchorEl) {
-    var isOpenai = currentStatus && currentStatus.provider === "openai";
+    if (currentStatus && currentStatus.provider === "openai") { openOpenaiModelPicker(anchorEl); return; }
     function action(label, fn) {
       var act = el("div", "ai-sub-item act");
       act.appendChild(el("span", "lbl", label));
@@ -4370,10 +4444,6 @@
       if (active && !findModel(active)) items.unshift({ value: active, label: active });
       if (notice || !items.length) items.push({ value: "", label: notice || "Tidak ada model." });
       var footer = el("div");
-      if (isOpenai) footer.appendChild(action("Masukkan ID model…", function () {
-        var id = prompt(T("ID model di endpoint ini:"), active || "");
-        if (id && id.trim()) { postConfigLight({ model: id.trim() }); closeSubmenu(); }
-      }));
       footer.appendChild(action("\u21bb Muat model", function () { build("Memuat model…"); load(true); }));
       openSubmenu(anchorEl, "Model" + (modelCatalog.length ? " (" + modelCatalog.length + ")" : ""), items, currentStatus && currentStatus.model,
         function (v) { if (v) postConfigLight({ model: v }); }, undefined, footer);
@@ -4383,12 +4453,13 @@
   }
   function openModelPop() {
     closeSettings(); closeHistory();
-    popoverOpen = true; popover.classList.add("open"); renderPopover();
+    popoverOpen = true; modelChip.setAttribute("aria-expanded", "true"); popover.classList.add("open"); renderPopover();
     if (enabled && !modelCatalog.length) fetchModels().then(renderPopover).catch(function () {});
   }
 
   function paramValue(p) {
-    var cur = currentStatus && currentStatus.params && currentStatus.params[p.id];
+    var params = currentStatus && (currentStatus.provider === "openai" ? currentStatus.openaiParams : currentStatus.params);
+    var cur = params && params[p.id];
     if (cur != null && cur !== "") return String(cur);
     return (p.values && p.values.length) ? p.values[0].value : "";
   }
@@ -4419,6 +4490,10 @@
     return false;
   }
   function setParam(pid, value) {
+    if (currentStatus && currentStatus.provider === "openai") {
+      var patch = {}; patch[pid] = value || null; // Endpoint default = omit, not "off" or "none".
+      postConfigLight({ openaiParamPatch: patch }); return;
+    }
     var params = {}, cur = currentStatus && currentStatus.params;
     if (cur) for (var k in cur) params[k] = cur[k];
     params[pid] = value;
@@ -4428,7 +4503,7 @@
 
   function chev() { return el("span", "chev", "\u203a"); }
   function popRow(k, valueNode, onClick) {
-    var row = el("div", "ai-pop-row");
+    var row = el("button", "ai-pop-row"); row.type = "button";
     row.appendChild(el("span", "k", k));
     var v = el("span", "v"); if (valueNode) v.appendChild(valueNode);
     row.appendChild(v);
@@ -4442,7 +4517,7 @@
 
     // Mode & Browser tools punya tombol sendiri di bar composer (samping Skills).
     var model = findModel(currentStatus && currentStatus.model);
-    var params = (model && model.parameters && currentStatus.provider !== "openai") ? model.parameters : [];
+    var params = currentStatus && currentStatus.provider === "openai" ? openaiModelParams : ((model && model.parameters) || []);
     if (params.length) {
       params.forEach(function (p) {
         var cur = paramValue(p);
@@ -4465,6 +4540,7 @@
     if (params.length) popover.appendChild(el("div", "ai-pop-sep"));
     var mval = el("span", "ai-mval"); if (currentStatus && currentStatus.model) mval.appendChild(modelLogoFor(currentStatus.model)); mval.appendChild(el("span", null, chipLabel()));
     var mrow = popRow("Model", mval, function () { openModelSubmenu(mrow); });
+    mrow.id = "ai-model-row";
     mrow.querySelector(".v").appendChild(chev());
     popover.appendChild(mrow);
 
@@ -4501,13 +4577,13 @@
   }
   function buildOpenaiFields(parent) {
     var group = el("div", "ai-field"); group.id = "ai-cfg-field-openai"; parent.appendChild(group);
-    function field(name, label, type, choices) {
+    function field(name, label, type, choices, container) {
       var row = el("div", "ai-field"), lab = el("label", null, label);
       var input = el(choices ? "select" : "input");
       cfgOpenai[name] = input; input.id = "ai-cfg-" + name; lab.htmlFor = input.id;
       if (choices) choices.forEach(function (item) { var opt = el("option", null, item[1]); opt.value = item[0]; input.appendChild(opt); });
       else { input.type = type; input.autocomplete = "off"; input.spellcheck = false; }
-      row.appendChild(lab); row.appendChild(input); group.appendChild(row); return input;
+      row.appendChild(lab); row.appendChild(input); (container || group).appendChild(row); return input;
     }
     var base = field("openaiBaseUrl", "URL dasar API", "url");
     base.placeholder = "https://api.example.com/v1";
@@ -4515,12 +4591,11 @@
     field("openaiApiMode", "Mode API", null, [["chat", "Chat Completions"], ["responses", "Responses"]]);
     field("openaiKey", "API key endpoint", "password").placeholder = "Kosongkan untuk mempertahankan key";
     group.appendChild(el("div", "ai-cfg-note", "Saat mengganti host, masukkan key baru atau konfirmasi untuk melanjutkan tanpa memindahkan key lama."));
-    field("model", "ID model", "text").placeholder = "Mis. organisasi/model";
-    var temp = field("temperature", "Temperatur (opsional)", "number"); temp.step = "any"; temp.min = "0"; temp.max = "2";
-    var max = field("max_tokens", "Token keluaran maksimum (opsional)", "number"); max.min = "1"; max.step = "1";
-    field("thinking_mode", "Mode berpikir", null, [["", "Bawaan endpoint"], ["on", "Aktif"], ["off", "Nonaktif"]]);
-    field("reasoning_effort", "Upaya penalaran (opsional)", "text").placeholder = "Mis. medium";
-    group.appendChild(el("div", "ai-cfg-note", "Kosongkan opsi untuk memakai nilai bawaan endpoint."));
+    var advanced = el("details", "ai-cfg-advanced");
+    advanced.appendChild(el("summary", null, "Parameter lanjutan")); group.appendChild(advanced);
+    var temp = field("temperature", "Temperatur (opsional)", "number", null, advanced); temp.step = "any"; temp.min = "0"; temp.max = "2";
+    var max = field("max_tokens", "Token keluaran maksimum (opsional)", "number", null, advanced); max.min = "1"; max.step = "1";
+    advanced.appendChild(el("div", "ai-cfg-note", "Kosongkan opsi untuk memakai nilai bawaan endpoint."));
     group.addEventListener("input", function () { openaiDraft = true; });
     group.addEventListener("change", function () { openaiDraft = true; });
     group.addEventListener("keydown", function (e) {
@@ -4531,9 +4606,8 @@
     var s = currentStatus || {}, params = s.openaiParams || {};
     cfgOpenai.openaiBaseUrl.value = s.openaiBaseUrl || "";
     cfgOpenai.openaiApiMode.value = s.openaiApiMode === "responses" ? "responses" : "chat";
-    cfgOpenai.model.value = s.provider === "openai" ? (s.model || "") : "";
-    ["temperature", "max_tokens", "thinking_mode", "reasoning_effort"].forEach(function (k) {
-      cfgOpenai[k].value = params[k] == null ? "" : params[k];
+    ["temperature", "max_tokens"].forEach(function (k) {
+      cfgOpenai[k].defaultValue = cfgOpenai[k].value = params[k] == null ? "" : String(params[k]);
     });
   }
   function openaiConfig() {
@@ -4544,19 +4618,15 @@
       if (!url || !/^https?:$/.test(url.protocol) || url.username || url.password || url.search || url.hash)
         throw new Error(T("Masukkan URL dasar HTTP(S) tanpa kredensial, kueri, atau fragmen."));
     }
-    var params = {}, body = { provider: "openai", openaiApiMode: cfgOpenai.openaiApiMode.value, openaiParams: params };
+    var patch = {}, body = { provider: "openai", openaiApiMode: cfgOpenai.openaiApiMode.value };
     if (base !== (s.openaiBaseUrl || "") || key) body.openaiBaseUrl = base;
     if (key) body.openaiKey = key;
-    var model = cfgOpenai.model.value.trim();
-    if (model !== (s.provider === "openai" ? (s.model || "") : "")) body.model = model;
     ["temperature", "max_tokens"].forEach(function (k) {
       var field = cfgOpenai[k];
       if (!field.reportValidity()) throw new Error(T("Periksa nilai parameter model."));
-      if (field.value !== "") params[k] = Number(field.value);
+      if (field.value !== field.defaultValue) patch[k] = field.value === "" ? null : Number(field.value);
     });
-    ["thinking_mode", "reasoning_effort"].forEach(function (k) {
-      var v = cfgOpenai[k].value.trim(); if (v) params[k] = v;
-    });
+    if (Object.keys(patch).length) body.openaiParamPatch = patch;
     if (s.hasOpenaiKey && !key && base !== (s.openaiBaseUrl || "")) {
       var oldOrigin;
       try { oldOrigin = new URL(s.openaiBaseUrl).origin; } catch (e) {}

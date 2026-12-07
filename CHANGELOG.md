@@ -8,8 +8,9 @@ button in the menubar.
 ## Unreleased
 
 - The AI agent can now use a custom OpenAI-compatible base URL, API key and model
-  with streaming Chat Completions or Responses. AI settings include temperature,
-  output token limit, thinking mode and reasoning effort.
+  with streaming Chat Completions or Responses. Pick or type a model ID and adjust
+  thinking mode and reasoning effort from the composer's model menu. Temperature
+  and output token limit are under Advanced parameters in AI settings.
 
 ## 4.0.6
 
