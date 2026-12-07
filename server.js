@@ -819,7 +819,7 @@ app.post("/api/replace", (req, res) => {
     res.json({ replaced, files: changed.length, changed });
   } catch (e) { res.status(400).json({ error: e.message }); }
 });
-// ---- AI Agent (Cursor SDK / Anthropic Claude) -----------------------------
+// ---- AI Agent ------------------------------------------------------------
 // Checkpoint workspace (shadow git di data/) untuk tombol "Kembalikan".
 const checkpoints = new Checkpoints({ workspace: WORKSPACE, gitDir: path.join(__dirname, "data", "checkpoints.git") });
 const workspaceEvents = new WorkspaceEvents({ workspace: WORKSPACE });
@@ -1475,6 +1475,9 @@ app.post("/api/ai/config", (req, res) => {
   const config = {};
   if (Object.prototype.hasOwnProperty.call(body, "apiKey")) config.apiKey = body.apiKey;
   if (Object.prototype.hasOwnProperty.call(body, "anthropicKey")) config.anthropicKey = body.anthropicKey;
+  for (const field of ["openaiKey", "openaiBaseUrl", "openaiApiMode", "openaiParams"]) {
+    if (Object.prototype.hasOwnProperty.call(body, field)) config[field] = body[field];
+  }
   if (Object.prototype.hasOwnProperty.call(body, "searchKey")) config.searchKey = body.searchKey;
   if (Object.prototype.hasOwnProperty.call(body, "provider")) config.provider = body.provider;
   if (Object.prototype.hasOwnProperty.call(body, "model")) config.model = body.model;
@@ -1511,10 +1514,7 @@ app.post("/api/ai/grok/logout", (req, res) => {
 
 // Daftar model untuk key aktif (atau key yang dikirim di body untuk uji coba).
 app.post("/api/ai/models", (req, res) => {
-  const apiKey = req.body && req.body.apiKey;
-  const provider = req.body && req.body.provider;
-  const refresh = !!(req.body && req.body.refresh);
-  aiChat.listModels(apiKey, provider, refresh).then(
+  aiChat.listModels(req.body || {}).then(
     (models) => res.json({ models }),
     (e) => res.status(400).json({ error: e.message })
   );
