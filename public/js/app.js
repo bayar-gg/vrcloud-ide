@@ -2797,7 +2797,8 @@
       row("Arsip ZIP/TAR", s.archives ? "tersedia" : "tidak tersedia", !!s.archives);
       row("Pencarian", s.rg ? "ripgrep" : "bawaan Node (rg tidak ada)");
       row("git / checkpoint AI", s.git ? (s.checkpoints ? "tersedia" : "git ada, checkpoint nonaktif") : "git tidak ditemukan", !!(s.git && s.checkpoints));
-      row("Agent AI", s.aiEnabled ? "aktif" + (s.shellGuard ? " \u00b7 pengaman perintah aktif" : "") : "nonaktif (API key belum diisi)", !!s.aiEnabled);
+      const aiState = s.aiEnabled ? T("Aktif") : T("Nonaktif");
+      row("Agent AI", [aiState, SB.agent && SB.agent.provider, s.aiEnabled && s.shellGuard && T("Pengaman perintah aktif")].filter(Boolean).join(" \u00b7 "), !!s.aiEnabled);
       const br = s.browser || {};
       row("Browser agent", br.available ? ((br.exe || "").split(/[\\/]/).pop() + (br.version ? " " + br.version : "") + " \u00b7 CDP headless" + (br.downloaded ? " \u00b7 Chrome for Testing" : "") + (br.running ? " \u00b7 berjalan" : "") + (br.tabs && br.tabs.length ? " \u00b7 " + br.tabs.length + " tab" : ""))
         : "tidak ditemukan \u2014 pasang Chrome/Edge/Chromium, set VRCLOUD_BROWSER, atau unduh di bawah", !!br.available);
@@ -3656,7 +3657,7 @@
     else if (a.pending) { txt = "Agent: menunggu izin" + (a.pending > 1 ? " (" + a.pending + ")" : ""); el.classList.add("wait"); title = "Perintah berisiko menunggu persetujuan Anda \u2014 klik untuk melihat"; }
     else if (a.busy) { txt = "Agent: bekerja\u2026" + (a.plan && a.plan.total ? " " + a.plan.done + "/" + a.plan.total + " langkah" : ""); el.classList.add("busy"); title = "Agent sedang bekerja" + (a.model ? " (" + a.model + ")" : ""); }
     else txt = "Agent siap" + (a.model ? " \u00b7 " + a.model : "");
-    sbTxt("sb-agent", txt, title);
+    sbTxt("sb-agent", txt, T(title) + (a.provider ? "\n" + a.provider : ""));
     const tk = sbEl("sb-tokens");
     if (a.usage && a.usage.totalTokens) {
       const u = a.usage;

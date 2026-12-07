@@ -219,6 +219,31 @@
     // setelan
     "API Key": "API Key", "Cursor API Key": "Cursor API Key", "cursor_… (kosongkan = tidak diubah)": "cursor_… (leave empty = unchanged)",
     "Provider & API Key": "Provider & API Key", "Provider AI": "AI provider", "Anthropic API Key": "Anthropic API Key",
+    "Kompatibel OpenAI": "OpenAI-compatible", "URL dasar API": "API base URL", "Mode API": "API mode",
+    "API key endpoint": "Endpoint API key", "Kosongkan untuk mempertahankan key": "Leave blank to keep the current key",
+    "Saat mengganti host, masukkan key baru atau konfirmasi untuk melanjutkan tanpa memindahkan key lama.":
+      "When changing hosts, enter the new key or confirm that you want to proceed without transferring the old key.",
+    "ID model": "Model ID", "Mis. organisasi/model": "e.g. organization/model", "Masukkan ID model…": "Enter model ID…",
+    "ID model di endpoint ini:": "Model ID on this endpoint:", "Tidak ada model.": "No models found.",
+    "Temperatur (opsional)": "Temperature (optional)", "Token keluaran maksimum (opsional)": "Max output tokens (optional)",
+    "Mode berpikir": "Thinking mode", "Bawaan endpoint": "Endpoint default", "Aktif": "On", "Nonaktif": "Off",
+    "Upaya penalaran (opsional)": "Reasoning effort (optional)", "Mis. medium": "e.g. medium",
+    "Kosongkan opsi untuk memakai nilai bawaan endpoint.": "Leave options blank to use the endpoint defaults.",
+    "Masukkan URL dasar HTTP(S) tanpa kredensial, kueri, atau fragmen.": "Enter an HTTP(S) base URL without credentials, a query, or a fragment.",
+    "Masukkan URL dasar tujuan sebelum menyimpan key baru.": "Enter the destination base URL before saving a new key.",
+    "Simpan host tujuan tanpa memindahkan key lama? Batalkan untuk memasukkan key baru.":
+      "Save this destination without transferring the old key? Cancel to enter a replacement key.",
+    "Periksa nilai parameter model.": "Check the model parameter values.",
+    "Key tersimpan": "Key configured", "Tanpa key": "No key configured", "Simpan untuk mengaktifkan endpoint ini.": "Save to activate this endpoint.",
+    "Status: aktif": "Status: enabled", "Status: nonaktif": "Status: disabled", "Tersimpan.": "Saved.",
+    "Pengaman perintah aktif": "Command guard enabled",
+    "API key OpenAI belum diisi untuk endpoint ini. Set openaiKey atau OPENAI_API_KEY.":
+      "No API key is configured for this endpoint. Enter an OpenAI key or set OPENAI_API_KEY on the server.",
+    "Key API disimpan di server. Grok memakai login akun. Pilih model lewat tombol model di bawah composer.":
+      "API keys are stored on the server. Grok uses account sign-in. Choose a model using the model button below the composer.",
+    "Kompatibel OpenAI: caching prompt dikelola oleh endpoint.": "OpenAI-compatible: prompt caching is managed by the endpoint.",
+    "Status: modul @cursor/sdk belum terpasang di server (pilih provider lain atau jalankan npm install).":
+      "Status: the @cursor/sdk module is not installed on the server (choose another provider or run npm install).",
     "↻ Muat model": "↻ Load models", "Memuat model…": "Loading models…", "Pengaturan Agent": "Agent settings",
     "Prompt caching": "Prompt caching", "Aktifkan prompt caching": "Enable prompt caching",
     "Aktifkan memori proyek": "Enable project memory",

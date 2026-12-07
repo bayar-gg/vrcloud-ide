@@ -1100,6 +1100,7 @@
   var checkpointsOn = false;   // server punya git untuk checkpoint
   var historyPanel, historyOpen = false;
   var popover, popoverOpen = false, modelCatalog = [], submenu = null;
+  var modelFetchVersion = 0, modelFetchPending = null;
   var statusReason = "", enabled = false, busy = false, currentStatus = null, aborter = null;
   // Ringkasan keadaan agent untuk status bar IDE (app.js mendengarkan event "vrcloud-ai-status").
   var agentPlan = null, agentPending = 0, agentEmitTimer = null;
@@ -1115,7 +1116,7 @@
           plan: agentPlan ? { done: agentPlan.done, total: agentPlan.total } : null,
           usage: sessionUsage && sessionUsage.totalTokens ? { totalTokens: sessionUsage.totalTokens, costCents: sessionUsage.costCents,
             inputTokens: sessionUsage.inputTokens, outputTokens: sessionUsage.outputTokens, cacheReadTokens: sessionUsage.cacheReadTokens } : null,
-          unread: unread, model: model,
+          unread: unread, model: model, provider: currentStatus && providerLabel(currentStatus.provider),
         } }));
       } catch (e) {}
     }, 30);
@@ -1681,7 +1682,7 @@
   }
   // Editor rule (AGENTS.md / .vrcloud-agent/rules/<nama>.mdc), memakai panel editor yang sama.
   function openRuleEditor(rulePath) {
-    if (settings) settings.classList.remove("open");
+    closeSettings();
     skUi.kind = "rule"; skUi.status.textContent = ""; skUi.editing = rulePath || null;
     var isAgents = rulePath === "AGENTS.md";
     skUi.title.textContent = rulePath ? "Rule: " + rulePath : "Rule baru";
@@ -1733,7 +1734,7 @@
     panel.appendChild(skillEdit);
   }
   function openSkillEditor(name) {
-    if (settings) settings.classList.remove("open");
+    closeSettings();
     skUi.kind = "skill"; skUi.status.textContent = "";
     skUi.editing = name || null;
     skUi.name.disabled = !!name;
@@ -3340,6 +3341,7 @@
   }
   function setOpen(open, remote) {
     panel.classList.toggle("open", open);
+    if (!open && cfgOpenai.openaiKey) cfgOpenai.openaiKey.value = "";
     if (open) setTimeout(function () { syncPanelNarrow(); }, 0);
     toggleBtn.classList.toggle("active", open);
     localStorage.setItem(OPEN_KEY, open ? "1" : "0");
@@ -3882,6 +3884,7 @@
       if (c.busy) titleEl.appendChild(el("span", "ai-live-dot"));
       main.appendChild(titleEl);
       var sub = el("div", "ai-hist-time", c.busy ? "sedang berjalan" : relTime(c.updatedAt));
+      if (c.provider || c.model) sub.appendChild(document.createTextNode(" \u00b7 " + [c.provider && providerLabel(c.provider), c.model].filter(Boolean).join(" / ")));
       if (c.usage && c.usage.totalTokens) sub.appendChild(el("span", "ai-hist-usage", "Token usage " + fmtTok(c.usage.totalTokens) + (typeof c.usage.costCents === "number" ? " \u00b7 " + fmtCost(c.usage.costCents) : "")));
       if (c.stats && c.stats.files) {
         var stt = el("span", "ai-hist-stats"); stt.title = c.stats.files + " file berubah";
@@ -3901,7 +3904,7 @@
   }
 
   function toggleHistory() { if (historyOpen) closeHistory(); else openHistory(); }
-  function openHistory() { if (settings) settings.classList.remove("open"); closeModelPop(); renderHistoryList(); historyPanel.classList.add("open"); historyOpen = true; }
+  function openHistory() { closeSettings(); closeModelPop(); renderHistoryList(); historyPanel.classList.add("open"); historyOpen = true; }
   function closeHistory() { historyPanel.classList.remove("open"); historyOpen = false; }
 
   function newConversation() {
@@ -3948,7 +3951,15 @@
   // ------------------------------------------------------------ Status
   // Gabungkan, bukan timpa: respons /api/ai/config dan /api/ai/config-light hanya
   // berisi status inti (tanpa checkpoints/guard), jadi field itu harus dipertahankan.
-  function mergeStatus(s) { currentStatus = Object.assign({}, currentStatus || {}, s || {}); return currentStatus; }
+  function mergeStatus(s) {
+    var before = currentStatus;
+    currentStatus = Object.assign({}, before || {}, s || {});
+    if (before && (before.provider !== currentStatus.provider || before.openaiBaseUrl !== currentStatus.openaiBaseUrl)) {
+      resetModelCatalog();
+      closeSubmenu();
+    }
+    return currentStatus;
+  }
   function applyStatus(s) {
     var wasOn = enabled, wasWhy = statusReason;
     mergeStatus(s);
@@ -4001,6 +4012,11 @@
   function chipParts() {
     var parts = [{ label: chipLabel(), main: true }];
     if (!currentStatus || !currentStatus.model) return parts;
+    if (currentStatus.provider === "openai") {
+      var overrides = currentStatus.openaiParams || {};
+      Object.keys(overrides).forEach(function (k) { parts.push({ label: k + ": " + overrides[k] }); });
+      return parts;
+    }
     var it = findModel(currentStatus.model);
     var defs = (it && it.parameters) || [];
     var params = currentStatus.params || {};
@@ -4333,34 +4349,40 @@
     submenu.style.top = top + "px";
   }
   function openModelSubmenu(anchorEl) {
-    // Tombol "Muat model": ambil ulang daftar dari provider (lewati cache server).
-    function loadBtn(label) {
+    var isOpenai = currentStatus && currentStatus.provider === "openai";
+    function action(label, fn) {
       var act = el("div", "ai-sub-item act");
-      act.appendChild(el("span", "lbl", label || "\u21bb Muat model"));
+      act.appendChild(el("span", "lbl", label));
       act.addEventListener("click", function (e) {
-        e.stopPropagation();
-        act.classList.add("busy"); act.querySelector(".lbl").textContent = "Memuat model\u2026";
-        fetchModels(null, true).then(build).catch(function (err) {
-          build([{ value: "", label: "Gagal memuat: " + ((err && err.message) || "cek API key") }]);
-        });
+        e.stopPropagation(); fn();
       });
       return act;
     }
-    function build(fallbackItems) {
-      var items = modelCatalog.map(function (m) { return { value: m.id, label: m.displayName || m.id, icon: modelLogo((m.displayName || "") + " " + m.id) }; });
-      if (!items.length) items = fallbackItems || [{ value: (currentStatus && currentStatus.model) || "", label: (currentStatus && currentStatus.model) || "(tidak ada)" }];
-      openSubmenu(anchorEl, "Model" + (modelCatalog.length ? " (" + modelCatalog.length + ")" : ""), items, currentStatus && currentStatus.model,
-        function (v) { if (v) postConfigLight({ model: v }); }, undefined, loadBtn());
-    }
-    if (!modelCatalog.length) {
-      openSubmenu(anchorEl, "Model", [{ value: "__l", label: "Memuat\u2026" }], null, function () {});
-      fetchModels().then(build).catch(function (err) {
-        build([{ value: "", label: "Gagal memuat: " + ((err && err.message) || "cek API key") }]);
+    function load(refresh) {
+      var menu = submenu;
+      fetchModels(refresh).then(function () { if (submenu === menu) build(); }).catch(function () {
+        if (submenu === menu) build("Gagal memuat (cek API key)");
       });
-    } else build();
+    }
+    function build(notice) {
+      var items = modelCatalog.map(function (m) { return { value: m.id, label: m.displayName || m.id, icon: modelLogo((m.displayName || "") + " " + m.id) }; });
+      var active = currentStatus && currentStatus.model;
+      if (active && !findModel(active)) items.unshift({ value: active, label: active });
+      if (notice || !items.length) items.push({ value: "", label: notice || "Tidak ada model." });
+      var footer = el("div");
+      if (isOpenai) footer.appendChild(action("Masukkan ID model…", function () {
+        var id = prompt(T("ID model di endpoint ini:"), active || "");
+        if (id && id.trim()) { postConfigLight({ model: id.trim() }); closeSubmenu(); }
+      }));
+      footer.appendChild(action("\u21bb Muat model", function () { build("Memuat model…"); load(true); }));
+      openSubmenu(anchorEl, "Model" + (modelCatalog.length ? " (" + modelCatalog.length + ")" : ""), items, currentStatus && currentStatus.model,
+        function (v) { if (v) postConfigLight({ model: v }); }, undefined, footer);
+    }
+    if (modelCatalog.length) build();
+    else { build("Memuat model…"); load(false); }
   }
   function openModelPop() {
-    if (settings) settings.classList.remove("open"); closeHistory();
+    closeSettings(); closeHistory();
     popoverOpen = true; popover.classList.add("open"); renderPopover();
     if (enabled && !modelCatalog.length) fetchModels().then(renderPopover).catch(function () {});
   }
@@ -4391,6 +4413,7 @@
   }
   // Apakah thinking sedang aktif menurut params model saat ini.
   function thinkingEnabled() {
+    if (currentStatus && currentStatus.provider === "openai") return (currentStatus.openaiParams || {}).thinking_mode === "on";
     var p = currentStatus && currentStatus.params; if (!p) return false;
     for (var k in p) { if (/think/i.test(k)) return /^(true|on|1|yes|enabled)$/i.test(String(p[k])); }
     return false;
@@ -4419,7 +4442,7 @@
 
     // Mode & Browser tools punya tombol sendiri di bar composer (samping Skills).
     var model = findModel(currentStatus && currentStatus.model);
-    var params = (model && model.parameters) ? model.parameters : [];
+    var params = (model && model.parameters && currentStatus.provider !== "openai") ? model.parameters : [];
     if (params.length) {
       params.forEach(function (p) {
         var cur = paramValue(p);
@@ -4464,36 +4487,114 @@
       if (popoverOpen) renderPopover();
       updateCfgStatus();
       emitAgentStatus();
-    }).catch(function () {});
+    }).catch(function (err) { setHint(T("Gagal menyimpan: ") + err.message); });
   }
 
   // ------------------------------------------------------------ Settings
   // Menu API Key tersendiri (model dipilih lewat popover di composer).
   var cfgProvider = null, cfgAnthKey = null;
+  var cfgOpenai = {}, openaiDraft = false;
+  function closeSettings() {
+    if (settings) settings.classList.remove("open");
+    if (cfgOpenai.openaiKey) cfgOpenai.openaiKey.value = "";
+    openaiDraft = false;
+  }
+  function buildOpenaiFields(parent) {
+    var group = el("div", "ai-field"); group.id = "ai-cfg-field-openai"; parent.appendChild(group);
+    function field(name, label, type, choices) {
+      var row = el("div", "ai-field"), lab = el("label", null, label);
+      var input = el(choices ? "select" : "input");
+      cfgOpenai[name] = input; input.id = "ai-cfg-" + name; lab.htmlFor = input.id;
+      if (choices) choices.forEach(function (item) { var opt = el("option", null, item[1]); opt.value = item[0]; input.appendChild(opt); });
+      else { input.type = type; input.autocomplete = "off"; input.spellcheck = false; }
+      row.appendChild(lab); row.appendChild(input); group.appendChild(row); return input;
+    }
+    var base = field("openaiBaseUrl", "URL dasar API", "url");
+    base.placeholder = "https://api.example.com/v1";
+    base.addEventListener("input", function () { cfgOpenai.openaiKey.value = ""; });
+    field("openaiApiMode", "Mode API", null, [["chat", "Chat Completions"], ["responses", "Responses"]]);
+    field("openaiKey", "API key endpoint", "password").placeholder = "Kosongkan untuk mempertahankan key";
+    group.appendChild(el("div", "ai-cfg-note", "Saat mengganti host, masukkan key baru atau konfirmasi untuk melanjutkan tanpa memindahkan key lama."));
+    field("model", "ID model", "text").placeholder = "Mis. organisasi/model";
+    var temp = field("temperature", "Temperatur (opsional)", "number"); temp.step = "any"; temp.min = "0"; temp.max = "2";
+    var max = field("max_tokens", "Token keluaran maksimum (opsional)", "number"); max.min = "1"; max.step = "1";
+    field("thinking_mode", "Mode berpikir", null, [["", "Bawaan endpoint"], ["on", "Aktif"], ["off", "Nonaktif"]]);
+    field("reasoning_effort", "Upaya penalaran (opsional)", "text").placeholder = "Mis. medium";
+    group.appendChild(el("div", "ai-cfg-note", "Kosongkan opsi untuk memakai nilai bawaan endpoint."));
+    group.addEventListener("input", function () { openaiDraft = true; });
+    group.addEventListener("change", function () { openaiDraft = true; });
+    group.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); saveConfigWeb(); }
+    });
+  }
+  function fillOpenaiFields() {
+    var s = currentStatus || {}, params = s.openaiParams || {};
+    cfgOpenai.openaiBaseUrl.value = s.openaiBaseUrl || "";
+    cfgOpenai.openaiApiMode.value = s.openaiApiMode === "responses" ? "responses" : "chat";
+    cfgOpenai.model.value = s.provider === "openai" ? (s.model || "") : "";
+    ["temperature", "max_tokens", "thinking_mode", "reasoning_effort"].forEach(function (k) {
+      cfgOpenai[k].value = params[k] == null ? "" : params[k];
+    });
+  }
+  function openaiConfig() {
+    var s = currentStatus || {}, base = cfgOpenai.openaiBaseUrl.value.trim(), key = cfgOpenai.openaiKey.value.trim(), url;
+    if (key && !base) throw new Error(T("Masukkan URL dasar tujuan sebelum menyimpan key baru."));
+    if (base) {
+      try { url = new URL(base); } catch (e) {}
+      if (!url || !/^https?:$/.test(url.protocol) || url.username || url.password || url.search || url.hash)
+        throw new Error(T("Masukkan URL dasar HTTP(S) tanpa kredensial, kueri, atau fragmen."));
+    }
+    var params = {}, body = { provider: "openai", openaiApiMode: cfgOpenai.openaiApiMode.value, openaiParams: params };
+    if (base !== (s.openaiBaseUrl || "") || key) body.openaiBaseUrl = base;
+    if (key) body.openaiKey = key;
+    var model = cfgOpenai.model.value.trim();
+    if (model !== (s.provider === "openai" ? (s.model || "") : "")) body.model = model;
+    ["temperature", "max_tokens"].forEach(function (k) {
+      var field = cfgOpenai[k];
+      if (!field.reportValidity()) throw new Error(T("Periksa nilai parameter model."));
+      if (field.value !== "") params[k] = Number(field.value);
+    });
+    ["thinking_mode", "reasoning_effort"].forEach(function (k) {
+      var v = cfgOpenai[k].value.trim(); if (v) params[k] = v;
+    });
+    if (s.hasOpenaiKey && !key && base !== (s.openaiBaseUrl || "")) {
+      var oldOrigin;
+      try { oldOrigin = new URL(s.openaiBaseUrl).origin; } catch (e) {}
+      if (!url || oldOrigin !== url.origin) {
+        var target = url ? url.origin : T("Bawaan endpoint");
+        if (!window.confirm(target + "\n" + T("Simpan host tujuan tanpa memindahkan key lama? Batalkan untuk memasukkan key baru."))) return null;
+        body.openaiKey = ""; // Explicitly discard the old web key; never transfer it.
+      }
+    }
+    return body;
+  }
   function buildSettings() {
     settings = el("div"); settings.id = "ai-settings";
     // Kepala panel: judul + tombol ✕ di kanan atas (menggantikan tombol "Tutup").
     var head = el("div", "ai-cfg-head");
     head.appendChild(el("div", "ai-cfg-title", "Pengaturan Agent"));
     var xBtn = el("span", "ai-cfg-x", "\u2715"); xBtn.title = "Tutup"; xBtn.setAttribute("role", "button"); xBtn.tabIndex = 0;
-    xBtn.addEventListener("click", function () { settings.classList.remove("open"); });
-    xBtn.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); settings.classList.remove("open"); } });
+    xBtn.addEventListener("click", closeSettings);
+    xBtn.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); closeSettings(); } });
     head.appendChild(xBtn);
     settings.appendChild(head);
     settings.appendChild(el("div", "ai-cfg-title", "Provider & API Key"));
     var status = el("div", "ai-cfg-status"); status.id = "ai-cfg-status"; settings.appendChild(status);
 
-    // Pilihan provider: Cursor SDK (default) atau Anthropic Claude langsung.
+    // Provider OpenAI baru diaktifkan bersama endpoint dan key-nya saat Simpan.
     var f0 = el("div", "ai-field");
     f0.appendChild(el("label", null, "Provider AI"));
     cfgProvider = el("select"); cfgProvider.id = "ai-cfg-provider";
-    [["cursor", "Cursor (Cursor SDK)"], ["anthropic", "Anthropic Claude (API key Anthropic)"], ["grok", "Grok (akun xAI)"]].forEach(function (o) {
+    [["cursor", "Cursor (Cursor SDK)"], ["anthropic", "Anthropic Claude (API key Anthropic)"], ["grok", "Grok (akun xAI)"], ["openai", "Kompatibel OpenAI"]].forEach(function (o) {
       var op = el("option", null, o[1]); op.value = o[0]; cfgProvider.appendChild(op);
     });
     cfgProvider.addEventListener("change", function () {
       var p = cfgProvider.value;
+      openaiDraft = p === "openai";
+      cfgOpenai.openaiKey.value = "";
       syncProviderFields();
-      postConfig({ provider: p }).then(function () { modelCatalog = []; fetchModels().catch(function () {}); renderChip(); });
+      if (p === "openai") { fillOpenaiFields(); updateCfgStatus(); return; }
+      postConfig({ provider: p });
     });
     f0.appendChild(cfgProvider); settings.appendChild(f0);
 
@@ -4510,6 +4611,7 @@
     cfgAnthKey.placeholder = "sk-ant-\u2026 (kosongkan = tidak diubah)"; cfgAnthKey.autocomplete = "off";
     cfgAnthKey.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); saveConfigWeb(); } });
     f2.appendChild(cfgAnthKey); settings.appendChild(f2);
+    buildOpenaiFields(settings);
 
     var fg = el("div", "ai-field"); fg.id = "ai-cfg-field-grok";
     fg.appendChild(el("label", null, "Akun Grok / xAI"));
@@ -4528,8 +4630,7 @@
     act.appendChild(saveB); act.appendChild(clearB); settings.appendChild(act);
 
     settings.appendChild(el("div", "ai-cfg-note",
-      "Key Cursor/Anthropic disimpan di server (data/ai-config.json) dan menimpa .env. Grok memakai login akun (bukan API key). Pilih model & opsi (Thinking/Effort/Context) lewat tombol model di bawah composer. " +
-      "Provider Anthropic dan Grok memakai tool workspace bawaan (baca/edit file, shell, pencarian, browser)."));
+      "Key API disimpan di server. Grok memakai login akun. Pilih model lewat tombol model di bawah composer."));
 
     buildGuardSettings(settings);
     buildSecretsSettings(settings);
@@ -4646,6 +4747,7 @@
     closeHistory(); closeModelPop(); closePlusMenu(); closeSkillsMenu(); closeSkillEditor();
     cfgKey.value = "";
     if (cfgAnthKey) cfgAnthKey.value = "";
+    cfgOpenai.openaiKey.value = ""; openaiDraft = false;
     if (cfgProvider && currentStatus && currentStatus.provider) cfgProvider.value = currentStatus.provider;
     syncProviderFields();
     updateCfgStatus();
@@ -4659,6 +4761,7 @@
     setTimeout(function () {
       var p = cfgProvider && cfgProvider.value;
       if (p === "grok") return;
+      if (p === "openai") { cfgOpenai.openaiBaseUrl.focus(); return; }
       if (cfgKey) cfgKey.focus();
     }, 30);
   }
@@ -4873,7 +4976,9 @@
     if (document.activeElement !== pc) pc.checked = s.promptCache !== false;
     var isAnth = s.provider === "anthropic";
     var isGrok = s.provider === "grok";
-    note.textContent = isAnth
+    note.textContent = s.provider === "openai"
+      ? "Kompatibel OpenAI: caching prompt dikelola oleh endpoint."
+      : isAnth
       ? (s.promptCache !== false
         ? "Anthropic: system prompt, definisi tool, dan riwayat percakapan diberi cache breakpoint (ephemeral) sehingga request lanjutan membaca prefix dari cache — token cache dibaca ~10% harga input. Statistik cache tampil di pemakaian token sesi."
         : "Nonaktif: setiap request mengirim ulang seluruh prompt dengan harga input penuh.")
@@ -4921,13 +5026,18 @@
     var p = (cfgProvider && cfgProvider.value) || (currentStatus && currentStatus.provider) || "cursor";
     var fc = document.getElementById("ai-cfg-field-cursor"), fa = document.getElementById("ai-cfg-field-anthropic");
     var fg = document.getElementById("ai-cfg-field-grok"), ka = document.getElementById("ai-cfg-key-actions");
-    if (fc) { fc.style.display = p === "grok" ? "none" : ""; fc.style.opacity = p === "cursor" ? "1" : ".55"; }
-    if (fa) { fa.style.display = p === "grok" ? "none" : ""; fa.style.opacity = p === "anthropic" ? "1" : ".55"; }
+    var fo = document.getElementById("ai-cfg-field-openai"), legacyKeys = p === "cursor" || p === "anthropic";
+    if (fc) { fc.style.display = legacyKeys ? "" : "none"; fc.style.opacity = p === "cursor" ? "1" : ".55"; }
+    if (fa) { fa.style.display = legacyKeys ? "" : "none"; fa.style.opacity = p === "anthropic" ? "1" : ".55"; }
+    if (fo) fo.style.display = p === "openai" ? "" : "none";
     if (fg) fg.style.display = p === "grok" ? "" : "none";
     if (ka) ka.style.display = p === "grok" ? "none" : "";
     renderGrokAuth();
   }
-  function providerLabel(p) { return p === "anthropic" ? "Anthropic Claude" : (p === "grok" ? "Grok" : "Cursor"); }
+  function providerLabel(p) {
+    if (p === "openai") return T("Kompatibel OpenAI");
+    return p === "anthropic" ? "Anthropic Claude" : p === "grok" ? "Grok" : p === "cursor" ? "Cursor" : p;
+  }
   var grokPollTimer = 0;
   function stopGrokPoll() { if (grokPollTimer) { clearInterval(grokPollTimer); grokPollTimer = 0; } }
   function renderGrokAuth() {
@@ -4998,7 +5108,14 @@
   function updateCfgStatus() {
     var line = document.getElementById("ai-cfg-status"); if (!line) return;
     var s = currentStatus || {};
-    if (cfgProvider && s.provider && cfgProvider.value !== s.provider) { cfgProvider.value = s.provider; syncProviderFields(); }
+    if (cfgProvider && s.provider && cfgProvider.value !== s.provider && !openaiDraft) { cfgProvider.value = s.provider; syncProviderFields(); }
+    if (cfgProvider && cfgProvider.value === "openai") {
+      if (!openaiDraft) fillOpenaiFields();
+      var keyStatus = T(s.hasOpenaiKey ? "Key tersimpan" : "Tanpa key");
+      if (s.provider !== "openai") line.textContent = T("Simpan untuk mengaktifkan endpoint ini.") + " · " + keyStatus;
+      else line.textContent = [T(s.enabled ? "Status: aktif" : "Status: nonaktif"), providerLabel("openai"), keyStatus, s.model, T(s.reason || "")].filter(Boolean).join(" · ");
+      return;
+    }
     var prov = providerLabel(s.provider || "cursor");
     if (s.provider === "grok") {
       line.textContent = s.enabled
@@ -5007,21 +5124,39 @@
       renderGrokAuth();
       return;
     }
-    if (!s.hasSdk) { line.textContent = "Status: modul @cursor/sdk belum terpasang di server (pilih Anthropic Claude atau Grok, atau jalankan npm install)."; return; }
+    if (s.provider === "cursor" && !s.hasSdk) { line.textContent = "Status: modul @cursor/sdk belum terpasang di server (pilih provider lain atau jalankan npm install)."; return; }
     line.textContent = s.enabled
       ? "Status: aktif \u00b7 " + prov + " \u00b7 sumber " + s.source + " \u00b7 key " + (s.keyMasked || "") + " \u00b7 model " + s.model
       : "Status: nonaktif \u00b7 " + prov + " \u00b7 " + (s.reason || "");
   }
 
   function postConfig(body) {
-    return postJsonConfig(body)
-      .then(function (s) { cfgKey.value = ""; if (cfgAnthKey) cfgAnthKey.value = ""; applyStatus(s); var line = document.getElementById("ai-cfg-status"); if (line) line.textContent = "Tersimpan. " + line.textContent; })
-      .catch(function (e) { var line = document.getElementById("ai-cfg-status"); if (line) line.textContent = "Gagal menyimpan: " + e.message; });
+    if (cfgProvider.disabled) return Promise.resolve(false);
+    var controls = settings.querySelectorAll("#ai-cfg-provider, #ai-cfg-field-openai input, #ai-cfg-field-openai select, #ai-cfg-key-actions button");
+    controls.forEach(function (c) { c.disabled = true; });
+    var line = document.getElementById("ai-cfg-status");
+    return postJsonConfig(body).then(function (s) {
+      cfgKey.value = ""; cfgAnthKey.value = ""; cfgOpenai.openaiKey.value = ""; openaiDraft = false;
+      resetModelCatalog();
+      applyStatus(s);
+      if (line) line.textContent = T("Tersimpan.") + " " + line.textContent;
+      return true;
+    }).catch(function (e) {
+      updateCfgStatus();
+      if (line) line.textContent = T("Gagal menyimpan: ") + e.message;
+      return false;
+    }).finally(function () { controls.forEach(function (c) { c.disabled = false; }); });
   }
   function saveConfigWeb() {
     var k = (cfgKey.value || "").trim();
     var ak = cfgAnthKey ? (cfgAnthKey.value || "").trim() : "";
     var line = document.getElementById("ai-cfg-status");
+    if (cfgProvider.value === "openai") {
+      var config;
+      try { config = openaiConfig(); } catch (e) { if (line) line.textContent = e.message; return; }
+      if (config) postConfig(config);
+      return;
+    }
     var body = {};
     if (k) body.apiKey = k;
     if (ak) body.anthropicKey = ak;
@@ -5030,8 +5165,8 @@
     // Mengisi key Anthropic tanpa key Cursor: langsung aktifkan provider Anthropic.
     if (ak && !k && p !== "anthropic" && cfgProvider) { cfgProvider.value = "anthropic"; body.provider = "anthropic"; syncProviderFields(); }
     if (!Object.keys(body).length) { if (line) line.textContent = "Masukkan API key lalu Simpan."; return; }
-    postConfig(body).then(function () {
-      modelCatalog = [];
+    postConfig(body).then(function (saved) {
+      if (!saved) return;
       return fetchModels().catch(function (e) {
         var line2 = document.getElementById("ai-cfg-status");
         if (line2) line2.textContent = "Key tersimpan, tetapi provider mengembalikan error: " + ((e && e.message) || e);
@@ -5039,17 +5174,22 @@
     });
   }
   function clearKey() {
-    modelCatalog = [];
     var p = (cfgProvider && cfgProvider.value) || (currentStatus && currentStatus.provider) || "cursor";
-    postConfig(p === "anthropic" ? { anthropicKey: "" } : { apiKey: "" });
+    postConfig(p === "openai" ? { openaiKey: "" } : p === "anthropic" ? { anthropicKey: "" } : { apiKey: "" });
   }
 
-  function fetchModels(apiKey, refresh) {
-    var body = {}; if (apiKey) body.apiKey = apiKey;
+  function resetModelCatalog() {
+    modelFetchVersion++; modelFetchPending = null; modelCatalog = [];
+  }
+  function fetchModels(refresh) {
+    if (modelFetchPending && !refresh) return modelFetchPending;
+    var version = ++modelFetchVersion, body = {};
     if (refresh) body.refresh = true;
     if (currentStatus && currentStatus.provider) body.provider = currentStatus.provider;
-    return apiJson("/api/ai/models", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
-      .then(function (d) { modelCatalog = (d && d.models) || []; return modelCatalog; });
+    modelFetchPending = apiJson("/api/ai/models", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+      .then(function (d) { if (version === modelFetchVersion) modelCatalog = (d && d.models) || []; return modelCatalog; })
+      .finally(function () { if (version === modelFetchVersion) modelFetchPending = null; });
+    return modelFetchPending;
   }
 
   // Segarkan daftar percakapan; bila sesi aktif sedang dijalankan browser lain,
