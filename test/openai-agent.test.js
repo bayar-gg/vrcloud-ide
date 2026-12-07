@@ -166,6 +166,26 @@ async function roundTrip(apiMode) {
     });
   }
   await fixture(async ({ baseUrl, replies }) => {
+    // vLLM-style gateways reference argument deltas by call_id rather than the item id.
+    let ran;
+    const agent = await OpenAIAgent.create({ apiKey: testKey, baseUrl, apiMode: "responses", model: "custom",
+      customTools: { get_time: { description: "time", inputSchema: { type: "object", properties: { timezone: { type: "string" } } },
+        execute: async (input) => { ran = JSON.stringify(input); return { content: [{ type: "text", text: "12:00" }] }; } } } });
+    const added = { type: "function_call", id: "fc_1", call_id: "chatcmpl-tool-1", name: "get_time", arguments: "", status: "in_progress" };
+    const done = { ...added, arguments: "{\"timezone\": \"UTC\"}", status: "completed" };
+    replies.push(sse(chunk("response.created", { response: { status: "in_progress", output: [] } }),
+      chunk("response.output_item.added", { output_index: 0, item: added }),
+      chunk("response.function_call_arguments.delta", { output_index: 0, item_id: "chatcmpl-tool-1", delta: "{\"timezone\": \"" }),
+      chunk("response.function_call_arguments.delta", { output_index: 0, item_id: "chatcmpl-tool-1", delta: "UTC\"}" }),
+      chunk("response.function_call_arguments.done", { output_index: 0, item_id: "chatcmpl-tool-1", arguments: done.arguments }),
+      chunk("response.output_item.done", { output_index: 0, item: done }),
+      chunk("response.completed", { response: { status: "completed", output: [done] } })),
+    sse(chunk("response.output_text.delta", { output_index: 0, delta: "noon" }), chunk("response.completed", { response: { status: "completed", output: [] } })));
+    assert.equal((await agent.send("time?").wait()).status, "finished");
+    assert.equal(ran, "{\"timezone\":\"UTC\"}");
+    await agent.close();
+  });
+  await fixture(async ({ baseUrl, replies }) => {
     let executed = false;
     const agent = await OpenAIAgent.create({ apiKey: testKey, baseUrl, model: "custom", disallowedTools: ["denied"],
       customTools: { denied: { execute() { executed = true; return "unexpected"; } } } });
