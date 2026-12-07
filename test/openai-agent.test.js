@@ -129,6 +129,62 @@ async function roundTrip(apiMode) {
 }
 
 (async () => {
+  for (const mode of ["chat", "responses"]) {
+    await fixture(async ({ baseUrl, requests, replies }) => {
+      // Real TCP disconnect after the request was read, before any response headers.
+      replies.push(res => res.destroy(), mode === "chat" ? sse(delta({ content: "ok" }, "stop"), "[DONE]") :
+        sse(chunk("response.output_text.delta", { delta: "ok" }), chunk("response.completed", { response: { status: "completed" } })));
+      const agent = await OpenAIAgent.create({ apiKey: testKey, baseUrl, apiMode: mode, model: "custom" });
+      assert.equal((await agent.send("fixture").wait()).status, "finished");
+      assert.equal(requests.length, 2);
+      assert.deepEqual(requests[0], requests[1], "reconnect uses the exact route, key, generation ID and body");
+      assert.ok(requests[0].headers["idempotency-key"]);
+      await agent.close();
+    });
+  }
+  await fixture(async ({ baseUrl, requests, replies }) => {
+    let response;
+    replies.push(res => {
+      response = res;
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write("data: " + JSON.stringify(delta({ content: "partial" })) + "\n\n");
+    });
+    const agent = await OpenAIAgent.create({ apiKey: testKey, baseUrl, model: "custom" });
+    const run = agent.send("fixture");
+    for await (const event of run.stream()) if (event.type === "assistant") response.destroy();
+    await assert.rejects(run.wait(), /stream interrupted/);
+    assert.equal(requests.length, 1, "never replay a response in progress");
+    await agent.close();
+  });
+  {
+    const original = global.fetch;
+    const catalog = () => OpenAIAgent.listModels({ apiKey: testKey, baseUrl: "https://example.invalid/private-endpoint" });
+    try {
+      for (const [code, attempts] of [["EAI_AGAIN", 2], ["UND_ERR_CONNECT_TIMEOUT", 2], ["ENOTFOUND", 1],
+        ["CERT_HAS_EXPIRED", 1], ["ENETUNREACH", 1], ["UND_ERR_HEADERS_TIMEOUT", 1], [testKey, 1]]) {
+        let count = 0;
+        global.fetch = async () => {
+          count++;
+          const nested = Object.assign(new Error("private-endpoint " + testKey), { code });
+          throw new TypeError("fetch failed", { cause: new AggregateError([nested]) });
+        };
+        await assert.rejects(catalog(), e => e.message.includes("GET /models") &&
+          (code === testKey || e.message.includes(code)) && !e.message.includes(testKey) && !e.message.includes("private-endpoint"));
+        assert.equal(count, attempts);
+      }
+      let start, count = 0;
+      const attempted = new Promise(resolve => { start = resolve; });
+      global.fetch = async () => { count++; start(); throw Object.assign(new Error(), { code: "ECONNRESET" }); };
+      const agent = await OpenAIAgent.create({ apiKey: testKey, baseUrl: "https://example.invalid", model: "custom" });
+      const run = agent.send("cancel during reconnect");
+      await attempted;
+      await new Promise(resolve => setImmediate(resolve));
+      await run.cancel();
+      assert.equal((await run.wait()).status, "cancelled");
+      assert.equal(count, 1);
+      await agent.close();
+    } finally { global.fetch = original; }
+  }
   for (const mode of ["chat", "responses"]) await roundTrip(mode);
   await fixture(async ({ baseUrl, replies }) => {
     // Some compatible gateways emit one complete data record per line, without
