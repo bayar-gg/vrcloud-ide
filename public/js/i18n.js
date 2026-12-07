@@ -247,6 +247,13 @@
     "Key API disimpan di server. Grok memakai login akun. Pilih model lewat tombol model di bawah composer.":
       "API keys are stored on the server. Grok uses account sign-in. Choose a model using the model button below the composer.",
     "Kompatibel OpenAI: caching prompt dikelola oleh endpoint.": "OpenAI-compatible: prompt caching is managed by the endpoint.",
+    "Google Gemini (API key AI Studio)": "Google Gemini (AI Studio API key)", "Gemini API Key": "Gemini API key",
+    "AIza… (kosongkan = tidak diubah)": "AIza… (leave empty = unchanged)",
+    "Hubungkan akun Google Anda: buka ": "Connect your Google account: open ",
+    ", masuk dengan akun Google, klik Create API key, lalu tempel di sini. Key disimpan di server. Paket gratis AI Studio punya batas harian; untuk pemakaian berat aktifkan billing di project Google Cloud key tersebut.":
+      ", sign in with your Google account, click Create API key, and paste it here. The key is stored on the server. The AI Studio free tier has daily limits; for heavy use, enable billing on the key's Google Cloud project.",
+    "Gemini: caching implisit dikelola otomatis oleh Google untuk prefix prompt yang berulang.":
+      "Gemini: implicit caching of repeated prompt prefixes is managed automatically by Google.",
     "Status: modul @cursor/sdk belum terpasang di server (pilih provider lain atau jalankan npm install).":
       "Status: the @cursor/sdk module is not installed on the server (choose another provider or run npm install).",
     "↻ Muat model": "↻ Load models", "Memuat model…": "Loading models…", "Pengaturan Agent": "Agent settings",

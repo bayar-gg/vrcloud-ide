@@ -4581,11 +4581,12 @@
 
   // ------------------------------------------------------------ Settings
   // Menu API Key tersendiri (model dipilih lewat popover di composer).
-  var cfgProvider = null, cfgAnthKey = null;
+  var cfgProvider = null, cfgAnthKey = null, cfgGemKey = null;
   var cfgOpenai = {}, openaiDraft = false;
   function closeSettings() {
     if (settings) settings.classList.remove("open");
     if (cfgOpenai.openaiKey) cfgOpenai.openaiKey.value = "";
+    if (cfgGemKey) cfgGemKey.value = "";
     openaiDraft = false;
   }
   function buildOpenaiFields(parent) {
@@ -4670,7 +4671,7 @@
     var f0 = el("div", "ai-field");
     f0.appendChild(el("label", null, "Provider AI"));
     cfgProvider = el("select"); cfgProvider.id = "ai-cfg-provider";
-    [["cursor", "Cursor (Cursor SDK)"], ["anthropic", "Anthropic Claude (API key Anthropic)"], ["grok", "Grok (akun xAI)"], ["openai", "Kompatibel OpenAI"]].forEach(function (o) {
+    [["cursor", "Cursor (Cursor SDK)"], ["anthropic", "Anthropic Claude (API key Anthropic)"], ["grok", "Grok (akun xAI)"], ["openai", "Kompatibel OpenAI"], ["gemini", "Google Gemini (API key AI Studio)"]].forEach(function (o) {
       var op = el("option", null, o[1]); op.value = o[0]; cfgProvider.appendChild(op);
     });
     cfgProvider.addEventListener("change", function () {
@@ -4697,6 +4698,19 @@
     cfgAnthKey.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); saveConfigWeb(); } });
     f2.appendChild(cfgAnthKey); settings.appendChild(f2);
     buildOpenaiFields(settings);
+
+    var fgm = el("div", "ai-field"); fgm.id = "ai-cfg-field-gemini";
+    var gemLabel = el("label", null, "Gemini API Key"); fgm.appendChild(gemLabel);
+    cfgGemKey = el("input"); cfgGemKey.type = "password"; cfgGemKey.id = "ai-cfg-gemini-key"; gemLabel.htmlFor = cfgGemKey.id;
+    cfgGemKey.placeholder = "AIza\u2026 (kosongkan = tidak diubah)"; cfgGemKey.autocomplete = "off"; cfgGemKey.spellcheck = false;
+    cfgGemKey.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); saveConfigWeb(); } });
+    fgm.appendChild(cfgGemKey);
+    var gemNote = el("div", "ai-cfg-note", T("Hubungkan akun Google Anda: buka "));
+    var gemLink = el("a", "ai-grok-link", "aistudio.google.com/apikey"); gemLink.href = "https://aistudio.google.com/apikey";
+    gemLink.target = "_blank"; gemLink.rel = "noopener noreferrer";
+    gemNote.appendChild(gemLink);
+    gemNote.appendChild(document.createTextNode(T(", masuk dengan akun Google, klik Create API key, lalu tempel di sini. Key disimpan di server. Paket gratis AI Studio punya batas harian; untuk pemakaian berat aktifkan billing di project Google Cloud key tersebut.")));
+    fgm.appendChild(gemNote); settings.appendChild(fgm);
 
     var fg = el("div", "ai-field"); fg.id = "ai-cfg-field-grok";
     fg.appendChild(el("label", null, "Akun Grok / xAI"));
@@ -4832,6 +4846,7 @@
     closeHistory(); closeModelPop(); closePlusMenu(); closeSkillsMenu(); closeSkillEditor();
     cfgKey.value = "";
     if (cfgAnthKey) cfgAnthKey.value = "";
+    if (cfgGemKey) cfgGemKey.value = "";
     cfgOpenai.openaiKey.value = ""; openaiDraft = false;
     if (cfgProvider && currentStatus && currentStatus.provider) cfgProvider.value = currentStatus.provider;
     syncProviderFields();
@@ -4847,6 +4862,7 @@
       var p = cfgProvider && cfgProvider.value;
       if (p === "grok") return;
       if (p === "openai") { cfgOpenai.openaiBaseUrl.focus(); return; }
+      if (p === "gemini") { cfgGemKey.focus(); return; }
       if (cfgKey) cfgKey.focus();
     }, 30);
   }
@@ -5063,6 +5079,8 @@
     var isGrok = s.provider === "grok";
     note.textContent = s.provider === "openai"
       ? "Kompatibel OpenAI: caching prompt dikelola oleh endpoint."
+      : s.provider === "gemini"
+      ? "Gemini: caching implisit dikelola otomatis oleh Google untuk prefix prompt yang berulang."
       : isAnth
       ? (s.promptCache !== false
         ? "Anthropic: system prompt, definisi tool, dan riwayat percakapan diberi cache breakpoint (ephemeral) sehingga request lanjutan membaca prefix dari cache — token cache dibaca ~10% harga input. Statistik cache tampil di pemakaian token sesi."
@@ -5112,6 +5130,8 @@
     var fc = document.getElementById("ai-cfg-field-cursor"), fa = document.getElementById("ai-cfg-field-anthropic");
     var fg = document.getElementById("ai-cfg-field-grok"), ka = document.getElementById("ai-cfg-key-actions");
     var fo = document.getElementById("ai-cfg-field-openai"), legacyKeys = p === "cursor" || p === "anthropic";
+    var fgm = document.getElementById("ai-cfg-field-gemini");
+    if (fgm) fgm.style.display = p === "gemini" ? "" : "none";
     if (fc) { fc.style.display = legacyKeys ? "" : "none"; fc.style.opacity = p === "cursor" ? "1" : ".55"; }
     if (fa) { fa.style.display = legacyKeys ? "" : "none"; fa.style.opacity = p === "anthropic" ? "1" : ".55"; }
     if (fo) fo.style.display = p === "openai" ? "" : "none";
@@ -5121,7 +5141,7 @@
   }
   function providerLabel(p) {
     if (p === "openai") return T("Kompatibel OpenAI");
-    return p === "anthropic" ? "Anthropic Claude" : p === "grok" ? "Grok" : p === "cursor" ? "Cursor" : p;
+    return p === "anthropic" ? "Anthropic Claude" : p === "grok" ? "Grok" : p === "gemini" ? "Google Gemini" : p === "cursor" ? "Cursor" : p;
   }
   var grokPollTimer = 0;
   function stopGrokPoll() { if (grokPollTimer) { clearInterval(grokPollTimer); grokPollTimer = 0; } }
@@ -5221,7 +5241,7 @@
     controls.forEach(function (c) { c.disabled = true; });
     var line = document.getElementById("ai-cfg-status");
     return postJsonConfig(body).then(function (s) {
-      cfgKey.value = ""; cfgAnthKey.value = ""; cfgOpenai.openaiKey.value = ""; openaiDraft = false;
+      cfgKey.value = ""; cfgAnthKey.value = ""; cfgGemKey.value = ""; cfgOpenai.openaiKey.value = ""; openaiDraft = false;
       resetModelCatalog();
       applyStatus(s);
       if (line) line.textContent = T("Tersimpan.") + " " + line.textContent;
@@ -5243,9 +5263,14 @@
       return;
     }
     var body = {};
+    var p = cfgProvider ? cfgProvider.value : "";
+    if (p === "gemini") {
+      var gk = (cfgGemKey.value || "").trim();
+      if (gk) body.geminiKey = gk;
+      k = ""; ak = "";
+    }
     if (k) body.apiKey = k;
     if (ak) body.anthropicKey = ak;
-    var p = cfgProvider ? cfgProvider.value : "";
     if (p && (!currentStatus || currentStatus.provider !== p)) body.provider = p;
     // Mengisi key Anthropic tanpa key Cursor: langsung aktifkan provider Anthropic.
     if (ak && !k && p !== "anthropic" && cfgProvider) { cfgProvider.value = "anthropic"; body.provider = "anthropic"; syncProviderFields(); }
@@ -5260,7 +5285,7 @@
   }
   function clearKey() {
     var p = (cfgProvider && cfgProvider.value) || (currentStatus && currentStatus.provider) || "cursor";
-    postConfig(p === "openai" ? { openaiKey: "" } : p === "anthropic" ? { anthropicKey: "" } : { apiKey: "" });
+    postConfig(p === "openai" ? { openaiKey: "" } : p === "anthropic" ? { anthropicKey: "" } : p === "gemini" ? { geminiKey: "" } : { apiKey: "" });
   }
 
   function resetModelCatalog() {

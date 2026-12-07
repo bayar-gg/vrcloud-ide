@@ -210,7 +210,7 @@ terminals do not survive a server restart.
 | Files | Tree with VS Code-style icons, inline new file/folder/rename, drag-and-drop upload (500 MB), download, copy/paste/duplicate, zip/unzip, favorites, Open Files list, project download |
 | Search | Workspace search with regex, case, whole word, include/exclude globs, per-hit and per-file replace |
 | Git | Status, stage/unstage, discard, commit, branch switch/create, init, log; branch and dirty count in the status bar |
-| AI agent | Cursor SDK, Anthropic Claude, Grok (account login), or an OpenAI-compatible endpoint; optional planner/explorer/implementer/verifier orchestration; ranked project context; Tree-sitter structural search/edit; optional LSP context; evidence-backed memory; verification and bounded repair; checkpoints; per-file review; browser and computer use |
+| AI agent | Cursor SDK, Anthropic Claude, Grok (account login), Google Gemini, or an OpenAI-compatible endpoint; optional planner/explorer/implementer/verifier orchestration; ranked project context; Tree-sitter structural search/edit; optional LSP context; evidence-backed memory; verification and bounded repair; checkpoints; per-file review; browser and computer use |
 | Computer use | Screenshot, click, drag, move, type, key, scroll, wait, setup &mdash; grouped "Controlling the computer" card; Auto / On / Off chip |
 | Remote desktop | VNC-like streaming and control of the server desktop on Windows, Linux, macOS; one-click virtual desktop on headless Linux; mirrored across browsers |
 | Notifications | Bell with unread badge and history, toasts, optional browser notifications |
@@ -351,14 +351,25 @@ works, verifying with tests, builds or screenshots before it reports back.
 | **Anthropic** | `ANTHROPIC_API_KEY` | Talks to Claude directly (Sonnet / Opus 4.x) with a tool set implemented in this repository. Extended thinking, effort level, 1M context and prompt caching are toggled from the model menu. |
 | **Grok** | Account login | Sign in with your own Grok / xAI account from the AI settings panel (official device-code OAuth at `auth.x.ai`, same idea as `grok login --device-auth`). No API key. SuperGrok or X Premium+. Workspace tools match the Anthropic provider. |
 | **OpenAI-compatible** | `OPENAI_API_KEY` | Use OpenAI or your own compatible gateway with streaming Chat Completions or Responses and workspace function calls. Model IDs come from your endpoint. |
+| **Google Gemini** | `GEMINI_API_KEY` | Connect your Google account with an API key from [Google AI Studio](https://aistudio.google.com/apikey). Uses the native Gemini API (streaming, function calling with thought signatures, thinking level/budget and 200K or 1M context from the model menu). Workspace tools match the Anthropic provider. |
 
-Cursor, Anthropic and OpenAI-compatible keys can be set in `.env` or entered in the agent settings panel
+Cursor, Anthropic, Gemini and OpenAI-compatible keys can be set in `.env` or entered in the agent settings panel
 (stored in `data/ai-config.json`). Grok uses **account login** instead: open settings,
 choose Grok, click **Sign in with Grok**, finish the xAI prompt in any browser, and the
 server stores the session under `data/grok-session.json` (not in the browser). If more than
 one provider is configured, pick it in the panel. The model chip in the composer shows the
 current model and its parameters (thinking, effort, context) and opens a searchable model
 list with per-provider logos.
+
+#### Connect a Gemini account
+
+Open [aistudio.google.com/apikey](https://aistudio.google.com/apikey), sign in with your
+Google account and click **Create API key**. In **AI settings**, choose **Google Gemini**,
+paste the key and save; the model list is loaded from your account. A Gemini app
+subscription (Gemini Advanced / Google One AI) is not an API credential, so an AI Studio
+key is required. The free tier has rate and daily limits; enable billing on the key's
+Google Cloud project for heavier use. On the server you can set `GEMINI_API_KEY` (or
+`GOOGLE_API_KEY`) and `AI_PROVIDER=gemini` instead.
 
 #### Connect an OpenAI-compatible endpoint
 
@@ -617,6 +628,7 @@ All configuration lives in `.env` next to `server.js`. Keep it `chmod 600`.
 | `CURSOR_API_KEY` | | AI agent via the Cursor SDK. |
 | `ANTHROPIC_API_KEY` | | AI agent via Anthropic Claude. |
 | `OPENAI_API_KEY` | | Bearer key for the OpenAI-compatible provider. |
+| `GEMINI_API_KEY` | | AI agent via Google Gemini (AI Studio key). `GOOGLE_API_KEY` is accepted as an alias. |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | API base for that key. For a custom gateway set the URL and key together. |
 | `AI_PROVIDER` | auto | `cursor`, `anthropic`, `grok`, or `openai`. Grok signs in from the AI panel (no API key). |
 | `AI_MODEL` | `auto` | Default model id for the selected provider. |
@@ -803,6 +815,7 @@ lib/verification-engine.js verification selection, execution, reconciliation and
 lib/anthropic-agent.js    Anthropic provider: Messages API + workspace tools
 lib/grok-auth.js          Grok / xAI account login (device-code OAuth at auth.x.ai)
 lib/grok-agent.js         Grok provider: Chat Completions + the same workspace tools
+lib/gemini-agent.js       Google Gemini provider (native streamGenerateContent, thought signatures)
 lib/openai-agent.js       OpenAI-compatible provider: configurable Chat Completions / Responses
 lib/project-context.js    project snapshot injected into the agent prompt
 lib/browser-automation.js headless browser (CDP) tools, live view, take-over, Playwright export
@@ -844,7 +857,7 @@ WebSocket upgrades (`/sync`, `/terminal`, `/desktop`). Set `HOST=127.0.0.1` and 
 at the proxy, or keep `HTTPS=true` and proxy to the HTTPS port.
 
 **Is my code sent anywhere?** Only what the AI agent reads is sent to the provider you
-configured (Cursor, Anthropic, Grok, or your OpenAI-compatible endpoint), and only while it works on a task. Editing, terminals, git
+configured (Cursor, Anthropic, Grok, Gemini, or your OpenAI-compatible endpoint), and only while it works on a task. Editing, terminals, git
 and remote desktop are entirely local.
 
 **Which models?** With Anthropic: the Claude 4.x family (Sonnet, Opus) with thinking, effort

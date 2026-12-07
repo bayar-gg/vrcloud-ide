@@ -1478,6 +1478,7 @@ app.post("/api/ai/config", (req, res) => {
   const config = {};
   if (Object.prototype.hasOwnProperty.call(body, "apiKey")) config.apiKey = body.apiKey;
   if (Object.prototype.hasOwnProperty.call(body, "anthropicKey")) config.anthropicKey = body.anthropicKey;
+  if (Object.prototype.hasOwnProperty.call(body, "geminiKey")) config.geminiKey = body.geminiKey;
   for (const field of ["openaiKey", "openaiBaseUrl", "openaiApiMode", "openaiParams", "openaiParamPatch"]) {
     if (Object.prototype.hasOwnProperty.call(body, field)) config[field] = body[field];
   }
