@@ -46,6 +46,8 @@ const MemoryStore = require("./lib/memory-store");
 const VerificationEngine = require("./lib/verification-engine");
 const createMemoryTools = require("./lib/memory-tools");
 const createLspTools = require("./lib/lsp-tools");
+const createEvidenceTools = require("./lib/evidence-tools");
+const createDataInspectionTools = require("./lib/data-inspection-tools");
 const createImageTools = require("./lib/image-tools");
 const { createWebSearchTools } = require("./lib/web-search");
 const createStructuralTools = require("./lib/structural-tools");
@@ -847,7 +849,8 @@ const contextEngine = new ContextEngine({
 });
 const memoryTools = createMemoryTools(memoryStore);
 const structuralTools = createStructuralTools({ workspace: WORKSPACE });
-const lspTools = createLspTools(lspManager); // diagnostics(path): pemeriksaan instan setelah edit
+const lspTools = createLspTools(lspManager);
+const analysisTools = { ...createEvidenceTools({ workspace: WORKSPACE }), ...createDataInspectionTools({ workspace: WORKSPACE }) };
 // generate_image (Grok Imagine). Kredensial diambil saat dipakai: provider dan sesi login bisa
 // berubah kapan saja. AiChat menyaring tool ini bila model aktif tidak bisa membuat gambar.
 const imageTools = createImageTools({ workspace: WORKSPACE, getAuth: () => (aiChat ? aiChat.imageAuth() : null) });
@@ -893,7 +896,7 @@ aiChat = new AiChat({
   contextEngine,
   workspaceEvents,
   // Tool agent: otomasi browser headless + kelola/kendalikan remote desktop server.
-  customTools: () => Object.assign({}, browser.tools(), desktop.tools(), memoryTools, structuralTools, lspTools, imageTools, webSearchTools),
+  customTools: () => Object.assign({}, browser.tools(), desktop.tools(), memoryTools, structuralTools, lspTools, analysisTools, imageTools, webSearchTools),
   desktopStatus: () => desktop.status(), // untuk chip "Computer use" (tersedia/tidak) & prompt agent
   desktopShot: (callId) => desktop.shotFor(callId), // screenshot computer use untuk kartu chat (Cursor SDK)
   onFsChange: (paths) => filesChanged(paths, "agent"),

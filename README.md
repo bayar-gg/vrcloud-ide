@@ -416,6 +416,10 @@ The supporting context and edit layers are local:
 | `read`, `ls`, `glob`, `grep` | Understand the code: read with offsets, list, find files, search with context |
 | `edit`, `write`, `delete` | Precise text replacement, new files or full rewrites, deletion |
 | `ast_search`, `ast_edit` | Find declarations/calls/imports and apply hash-guarded structural edits without broad text replacement |
+| `find_references` | Ask the language server for workspace references to a symbol (`path`, 1-based `line` and UTF-16 `column`). An unavailable language server is not reported as zero references. |
+| `inspect_data_file` | Inspect field names, types, record counts and malformed locations in UTF-8 CSV, JSON or JSONL without returning row samples. CSV/JSONL scan up to 64 MiB, JSON up to 2 MiB; partial counts are flagged. Use `has_header: false` for headerless CSV. |
+| `compare_hypotheses` | Compare predictions with sourced observations and choose a pending check that distinguishes the remaining hypotheses. Run that check separately; the tool does not invent evidence. |
+| `find_counterexample` | Find the first failing case in measured test results (`cases` or `fixture_path` pointing to a JSON array, up to 4,096 cases / 1 MiB). By default compares `/actual` with `/expected`. Numeric bounds use `at_most` or `at_least`. Missing data is inconclusive, not a pass. |
 | `memory_search`, `memory_upsert`, `memory_revalidate`, `memory_forget` | Query and maintain evidence-backed project facts; Ask mode exposes search only |
 | `shell` | Non-interactive commands in the workspace, foreground or `background` for servers and watchers; output is mirrored to the Agent shell tab |
 | `updateTodos` | Maintain the visible plan; statuses update as the agent works |
@@ -431,7 +435,9 @@ login to you), `secrets` (fill saved credentials without exposing them to the mo
 `close`. Tracker blocking is on by default. Every step is recorded with a screenshot and shown
 in a **"Browsing the web"** card; a whole session can be exported as a **Playwright** test.
 
-**Computer use** (`desktop_*`) &mdash; see [Computer use](#computer-use).
+Browser refs bind to the element in the snapshot. If it disappears or is replaced, take a fresh snapshot; input does not fall back to another element.
+
+**Computer use** (`desktop_*`): pointer coordinates are fractions of the screen (0–1). Invalid or incomplete coordinate pairs are rejected before input. See [Computer use](#computer-use).
 
 ### Working with the agent
 
