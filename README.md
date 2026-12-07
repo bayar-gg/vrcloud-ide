@@ -210,7 +210,7 @@ terminals do not survive a server restart.
 | Files | Tree with VS Code-style icons, inline new file/folder/rename, drag-and-drop upload (500 MB), download, copy/paste/duplicate, zip/unzip, favorites, Open Files list, project download |
 | Search | Workspace search with regex, case, whole word, include/exclude globs, per-hit and per-file replace |
 | Git | Status, stage/unstage, discard, commit, branch switch/create, init, log; branch and dirty count in the status bar |
-| AI agent | Cursor SDK, Anthropic Claude, or Grok (account login); optional planner/explorer/implementer/verifier orchestration; ranked project context; Tree-sitter structural search/edit; optional LSP context; evidence-backed memory; verification and bounded repair; checkpoints; per-file review; browser and computer use |
+| AI agent | Cursor SDK, Anthropic Claude, Grok (account login), or an OpenAI-compatible endpoint; optional planner/explorer/implementer/verifier orchestration; ranked project context; Tree-sitter structural search/edit; optional LSP context; evidence-backed memory; verification and bounded repair; checkpoints; per-file review; browser and computer use |
 | Computer use | Screenshot, click, drag, move, type, key, scroll, wait, setup &mdash; grouped "Controlling the computer" card; Auto / On / Off chip |
 | Remote desktop | VNC-like streaming and control of the server desktop on Windows, Linux, macOS; one-click virtual desktop on headless Linux; mirrored across browsers |
 | Notifications | Bell with unread badge and history, toasts, optional browser notifications |
@@ -350,14 +350,34 @@ works, verifying with tests, builds or screenshots before it reports back.
 | **Cursor SDK** | `CURSOR_API_KEY` | Cursor's models (including Auto) and native tools through `@cursor/sdk`. Project rules, skills and hooks are loaded from `.vrcloud-agent/`. |
 | **Anthropic** | `ANTHROPIC_API_KEY` | Talks to Claude directly (Sonnet / Opus 4.x) with a tool set implemented in this repository. Extended thinking, effort level, 1M context and prompt caching are toggled from the model menu. |
 | **Grok** | Account login | Sign in with your own Grok / xAI account from the AI settings panel (official device-code OAuth at `auth.x.ai`, same idea as `grok login --device-auth`). No API key. SuperGrok or X Premium+. Workspace tools match the Anthropic provider. |
+| **OpenAI-compatible** | `OPENAI_API_KEY` | Use OpenAI or your own compatible gateway with streaming Chat Completions or Responses and workspace function calls. Model IDs come from your endpoint. |
 
-Cursor and Anthropic keys can be set in `.env` or entered in the agent settings panel
+Cursor, Anthropic and OpenAI-compatible keys can be set in `.env` or entered in the agent settings panel
 (stored in `data/ai-config.json`). Grok uses **account login** instead: open settings,
 choose Grok, click **Sign in with Grok**, finish the xAI prompt in any browser, and the
 server stores the session under `data/grok-session.json` (not in the browser). If more than
 one provider is configured, pick it in the panel. The model chip in the composer shows the
 current model and its parameters (thinking, effort, context) and opens a searchable model
 list with per-provider logos.
+
+#### Connect an OpenAI-compatible endpoint
+
+In **AI settings**, choose **OpenAI-compatible**, enter the **base URL** (for example
+`https://gateway.example/v1`, not the complete `/chat/completions` URL) and the key
+issued by that service. Choose **Chat Completions** or **Responses**, save, and select
+a model. A bare host uses `/v1`; an explicit base path is used as entered.
+Alternatively, set `AI_PROVIDER=openai`, `OPENAI_BASE_URL`, `OPENAI_API_KEY`
+and optionally `AI_MODEL` on the server. Use a URL reachable from the VRCloud **server**;
+if your gateway runs on the same machine, that can be a loopback URL.
+
+VRCloud lists models with `GET /v1/models`. In Chat Completions mode it sends
+`POST /v1/chat/completions` with `messages` and `stream: true`. For the example
+configuration, set **Temperature** to `0.6`, **Max tokens** to `1024`, **Thinking mode**
+to `on`, and **Reasoning effort** to `high`. Leave a field unset to use the provider's
+default; `thinking_mode` is a gateway extension, not a standard OpenAI parameter.
+In Responses mode, `POST /v1/responses` uses `input`, `max_output_tokens`, and
+`reasoning.effort`. Both modes expect a server-sent event stream; choose a model
+with function calling to use workspace tools.
 
 ### Smart Agent architecture
 
@@ -587,7 +607,9 @@ All configuration lives in `.env` next to `server.js`. Keep it `chmod 600`.
 | `SHELL_BIN` | `bash` / `powershell.exe` | Shell for terminals. |
 | `CURSOR_API_KEY` | | AI agent via the Cursor SDK. |
 | `ANTHROPIC_API_KEY` | | AI agent via Anthropic Claude. |
-| `AI_PROVIDER` | auto | `cursor`, `anthropic`, or `grok`. Grok signs in from the AI panel (no API key). |
+| `OPENAI_API_KEY` | | Bearer key for the OpenAI-compatible provider. |
+| `OPENAI_BASE_URL` | `https://api.openai.com/v1` | API base for that key. For a custom gateway set the URL and key together. |
+| `AI_PROVIDER` | auto | `cursor`, `anthropic`, `grok`, or `openai`. Grok signs in from the AI panel (no API key). |
 | `AI_MODEL` | `auto` | Default model id for the selected provider. |
 | `AI_VERIFY_SHELL` | platform default | Shell used by Smart Agent verification commands. |
 | `AI_VERIFY_TIMEOUT_MS` | `120000` | Per-command verification timeout. |
@@ -760,7 +782,7 @@ lib/agent-instructions.js every instruction the agent reads: system prompt, per-
                           browser / computer-use playbooks, memory rules, all tool descriptions (one file)
 lib/ai-chat.js            agent orchestration, sessions, approvals, review, skills, memory
 lib/agent-orchestrator.js planner/explorer/writer/verifier/repair/finalizer pipeline and cancellation
-lib/provider-factory.js   normalized Cursor, Anthropic and Grok construction/restriction contracts
+lib/provider-factory.js   agent construction and tool restrictions for all providers
 lib/workspace-events.js   canonical workspace-change stream and cache invalidation
 lib/workspace-index.js    persistent lexical/symbol/import/test index
 lib/context-engine.js     ranked, budgeted context retrieval across index/LSP/memory
@@ -772,6 +794,7 @@ lib/verification-engine.js verification selection, execution, reconciliation and
 lib/anthropic-agent.js    Anthropic provider: Messages API + workspace tools
 lib/grok-auth.js          Grok / xAI account login (device-code OAuth at auth.x.ai)
 lib/grok-agent.js         Grok provider: Chat Completions + the same workspace tools
+lib/openai-agent.js       OpenAI-compatible provider: configurable Chat Completions / Responses
 lib/project-context.js    project snapshot injected into the agent prompt
 lib/browser-automation.js headless browser (CDP) tools, live view, take-over, Playwright export
 lib/browser-secrets.js    encrypted credential vault for browser automation
@@ -812,13 +835,14 @@ WebSocket upgrades (`/sync`, `/terminal`, `/desktop`). Set `HOST=127.0.0.1` and 
 at the proxy, or keep `HTTPS=true` and proxy to the HTTPS port.
 
 **Is my code sent anywhere?** Only what the AI agent reads is sent to the provider you
-configured (Cursor, Anthropic, or Grok), and only while it works on a task. Editing, terminals, git
+configured (Cursor, Anthropic, Grok, or your OpenAI-compatible endpoint), and only while it works on a task. Editing, terminals, git
 and remote desktop are entirely local.
 
 **Which models?** With Anthropic: the Claude 4.x family (Sonnet, Opus) with thinking, effort
 and 1M-context toggles. With Cursor: every model available to your Cursor account, including
 Auto. With Grok: the models your signed-in SuperGrok / X Premium+ account can see (typically
-Grok 4.6 and earlier), listed after you sign in.
+Grok 4.6 and earlier), listed after you sign in. With OpenAI-compatible: model IDs from
+your endpoint, including custom names.
 
 **Can the agent work while I am away?** Yes. Runs continue on the server after you close the
 tab; the notification bell and optional browser notifications tell you when it finished, and

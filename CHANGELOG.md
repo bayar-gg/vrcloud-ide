@@ -5,6 +5,12 @@ one commit on `main`; every update replaces it and bumps the version below.
 Installed servers pick up new versions with `vrcloud update` or the **Update**
 button in the menubar.
 
+## Unreleased
+
+- The AI agent can now use a custom OpenAI-compatible base URL, API key and model
+  with streaming Chat Completions or Responses. AI settings include temperature,
+  output token limit, thinking mode and reasoning effort.
+
 ## 4.0.6
 
 ### Fixed

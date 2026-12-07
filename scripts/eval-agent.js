@@ -41,6 +41,7 @@ function help() {
     "",
     "The runner does nothing unless SMART_AGENT_EVAL=1 or the config contains",
     "{\"enabled\":true}. Provider credentials use CURSOR_API_KEY, ANTHROPIC_API_KEY,",
+    "OPENAI_API_KEY (paired with OPENAI_BASE_URL for compatible endpoints),",
     "or an existing encrypted Grok session selected by SMART_AGENT_EVAL_GROK_AUTH_FILE.",
   ].join("\n");
 }
@@ -56,7 +57,7 @@ function enabled(config) {
 
 function providerConfig(config) {
   const provider = String(process.env.SMART_AGENT_EVAL_PROVIDER || config.provider || "cursor").toLowerCase();
-  if (!["cursor", "anthropic", "grok"].includes(provider)) {
+  if (!["cursor", "anthropic", "grok", "openai"].includes(provider)) {
     throw new Error("Unsupported eval provider: " + provider);
   }
   return {
@@ -163,6 +164,10 @@ async function runCase(definition, config, provider) {
       provider: provider.provider,
       model: provider.model,
       mode: "agent",
+      ...(provider.provider === "openai" ? {
+        openaiApiMode: config.openaiApiMode || "chat",
+        openaiParams: config.openaiParams || {},
+      } : {}),
       orchestration: {
         mode: "on",
         explorerCount: Math.max(1, Math.min(4, Number(config.explorerCount) || 2)),

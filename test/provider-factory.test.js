@@ -31,10 +31,12 @@ function fakeProvider(label, calls) {
   };
   const anthropicCalls = [];
   const grokCalls = [];
+  const openaiCalls = [];
   const factory = new ProviderFactory({
     sdk,
     AnthropicAgent: fakeProvider("claude", anthropicCalls),
     GrokAgent: fakeProvider("grok", grokCalls),
+    OpenAIAgent: fakeProvider("openai", openaiCalls),
   });
 
   const cursorMeta = { agentId: "cursor-existing" };
@@ -82,6 +84,27 @@ function fakeProvider(label, calls) {
   assert.strictEqual(grokCalls[0].agentId, "grok-existing");
   assert.strictEqual(grokCalls[0].history, grokHistory);
   assert.strictEqual(grokCalls[0].model, "grok-selected");
+
+  const openaiOptions = {
+    provider: "openai", openaiKey: "test-key", openaiBaseUrl: "https://example.test/gateway/v1",
+    openaiApiMode: "responses", model: "custom/1", params: { temperature: 0 },
+    getGrokToken: () => { throw new Error("OpenAI must not use a Grok account"); },
+    workspace: process.cwd(), mode: "ask", meta: { grokHistory, grokAgentId: "other-provider" },
+  };
+  await factory.create(openaiOptions);
+  assert.equal(openaiCalls[0].apiMode, "responses");
+  assert.equal(openaiCalls[0].apiKey, openaiOptions.openaiKey);
+  assert.equal(openaiCalls[0].baseUrl, openaiOptions.openaiBaseUrl);
+  assert.deepEqual(openaiCalls[0].params, { temperature: 0 });
+  assert.deepEqual(openaiCalls[0].history, []);
+  assert.equal(openaiCalls[0].getToken, undefined);
+  assert.equal(openaiOptions.meta.openaiAgentId, "openai-new");
+  assert.ok(openaiCalls[0].disallowedTools.includes("shell"));
+  await factory.create({ ...openaiOptions, persistent: false, mode: "agent", restrictions: { readOnly: true },
+    customTools: { ast_search: {}, ast_edit: {} } });
+  assert.equal(openaiCalls[1].agentId, undefined);
+  assert.deepEqual(Object.keys(openaiCalls[1].customTools), ["ast_search"]);
+  assert.ok(openaiCalls[1].disallowedTools.includes("shell"));
 
   const transient = await factory.create({
     provider: "anthropic",
